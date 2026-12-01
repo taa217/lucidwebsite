@@ -275,11 +275,11 @@
   position: absolute;
   left: -2px;
   right: -2px;
-  bottom: -10px;
+  bottom: -6px;
   width: calc(100% + 4px);
   height: 11px;
   color: var(--primary);
-  opacity: 0.78;
+  opacity: 0.82;
   pointer-events: none;
 }
 

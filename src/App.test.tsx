@@ -6,7 +6,7 @@ test('renders Lucid StoryBrand visual tutor hero and interactive playground', ()
   render(<Home />);
 
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-    /See how hard ideas actually work/i,
+    /A visual tutor that makes hard topics click/i,
   );
   expect(screen.getAllByText(/Start learning free/i).length).toBeGreaterThan(0);
 

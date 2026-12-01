@@ -37,15 +37,15 @@ const FAQS: FaqItem[] = [
 const HandUnderline = () => (
   <svg
     className="hand-underline"
-    viewBox="0 0 260 16"
+    viewBox="0 0 140 14"
     fill="none"
     preserveAspectRatio="none"
     aria-hidden="true"
   >
     <path
-      d="M3 11.5C62 5.2 184 3.4 257 9.8"
+      d="M3 10.5C38 4.8 98 3.6 137 9.2"
       stroke="currentColor"
-      strokeWidth="3.5"
+      strokeWidth="4"
       strokeLinecap="round"
     />
   </svg>
@@ -85,9 +85,9 @@ export const Home: React.FC = () => {
         <div className="container hero-grid">
           <div className="hero-copy">
             <h1 className="hero-headline">
-              See how hard ideas{' '}
+              A visual tutor that makes hard topics{' '}
               <span className="hero-underline-word">
-                actually work.
+                click.
                 <HandUnderline />
               </span>
             </h1>
