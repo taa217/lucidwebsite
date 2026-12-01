@@ -8,7 +8,8 @@ test('renders Lucid StoryBrand visual tutor hero and interactive playground', ()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
     /A visual tutor that makes hard topics click/i,
   );
-  expect(screen.getAllByText(/Start learning free/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Get started/i).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Start learning free/i)).not.toBeInTheDocument();
 
   // Switch live lesson subjects
   fireEvent.click(screen.getByRole('tab', { name: /Biology/i }));

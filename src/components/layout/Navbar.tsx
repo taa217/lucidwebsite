@@ -49,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
             Log in
           </a>
           <a href={APP_URL} className="btn-primary-nav" id="nav-start-learning-cta">
-            <span>Start learning free</span>
+            <span>Get started</span>
             <ArrowRight size={15} />
           </a>
           <button
@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
             Log in
           </a>
           <a href={APP_URL} className="btn-primary-nav compact">
-            <span>Start free</span>
+            <span>Get started</span>
           </a>
           <button
             type="button"

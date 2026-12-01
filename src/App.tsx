@@ -114,7 +114,7 @@ function App() {
                 <a href="/#demo">Live demo</a>
                 <a href="/#how-it-works">How it works</a>
                 <a href="/#faq">FAQ</a>
-                <a href={APP_URL}>Start learning free</a>
+                <a href={APP_URL}>Get started</a>
               </div>
 
               <div>

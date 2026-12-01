@@ -28,9 +28,9 @@ const FAQS: FaqItem[] = [
       'Calculus, physics, biology, computer science, economics, medicine, and dense readings. Lucid automatically picks the visual style that fits the topic, from live simulations to memory routes and mind maps.',
   },
   {
-    question: 'Is it free to start?',
+    question: 'How much does Lucid cost?',
     answer:
-      'Yes, you can start learning free with no card required. When you want higher monthly lesson and narration limits, Lucid Pro offers a 7-day trial for $1, then $24/month billed yearly or $30/month. Cancel anytime.',
+      'Start with a 7-day trial for $1. After that, Lucid Pro is $24/month billed yearly or $30/month, and you can cancel anytime.',
   },
 ];
 
@@ -99,7 +99,7 @@ export const Home: React.FC = () => {
 
             <div className="hero-actions">
               <a href={APP_URL} className="btn-cta-primary" id="hero-start-learning-cta">
-                <span>Start learning free</span>
+                <span>Get started</span>
                 <ArrowRight size={17} />
               </a>
               <a href="#demo" className="btn-cta-secondary" id="hero-try-demo-cta">
@@ -108,7 +108,7 @@ export const Home: React.FC = () => {
               </a>
             </div>
 
-            <p className="hero-note">Free to start. No card needed. Works with your own PDFs.</p>
+            <p className="hero-note">7-day trial for $1. Cancel anytime. Works with your own PDFs.</p>
           </div>
 
           <div className="hero-media">
@@ -238,7 +238,7 @@ export const Home: React.FC = () => {
 
           <div className="plan-cta">
             <a href={APP_URL} className="btn-cta-primary" id="plan-start-learning-cta">
-              <span>Start learning free</span>
+              <span>Get started</span>
               <ArrowRight size={17} />
             </a>
           </div>
@@ -263,8 +263,8 @@ export const Home: React.FC = () => {
             <p className="story-body">
               Studying doesn’t have to eat your whole week. Lucid turns hard subjects like calculus,
               biology, coding, economics, or your own class notes into narrated visual lessons you
-              can play with and talk through out loud. Start free today, and if you want more
-              monthly lessons later, try Lucid Pro for $1 for 7 days.
+              can play with and talk through out loud. Try it for 7 days for $1, and cancel anytime
+              if it’s not for you.
             </p>
 
             <div className="shift-rows">
@@ -287,7 +287,7 @@ export const Home: React.FC = () => {
 
             <div className="story-cta">
               <a href={APP_URL} className="btn-cta-primary" id="success-start-learning-cta">
-                <span>Try your first lesson free</span>
+                <span>Get started</span>
                 <ArrowRight size={17} />
               </a>
             </div>
@@ -341,9 +341,9 @@ export const Home: React.FC = () => {
         <div className="container">
           <div className="close-card">
             <h2>Bring your hardest topic. Watch it click.</h2>
-            <p>Start your first visual lesson free in seconds.</p>
+            <p>Try Lucid for 7 days for $1. Cancel anytime.</p>
             <a href={APP_URL} className="btn-cta-primary on-dark" id="final-start-learning-cta">
-              <span>Start learning free</span>
+              <span>Get started</span>
               <ArrowRight size={17} />
             </a>
           </div>
