@@ -8,6 +8,9 @@ import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { PrivacyPolicy } from './pages/PrivacyPolicy';
 import { TermsOfService } from './pages/TermsOfService';
+import logo from './logo.svg';
+
+const APP_URL = 'https://app.lucid-ai.co/learn';
 
 const AnimatedRoutes = () => {
   const location = useLocation();
@@ -28,12 +31,22 @@ const AnimatedRoutes = () => {
 
 function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    // Default to dark theme
-    return 'dark';
+    try {
+      const saved = window.localStorage.getItem('lucid-site-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'light';
   });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('lucid-site-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
   }, [theme]);
 
   const toggleTheme = () => {
@@ -43,41 +56,78 @@ function App() {
   return (
     <Router>
       <div className="lucid-site">
-        <div className="ambient-light" aria-hidden="true" />
-        <div className="grid-overlay" aria-hidden="true" />
-        
         <Navbar theme={theme} onToggleTheme={toggleTheme} />
-        
+
         <main className="main-content">
           <AnimatedRoutes />
         </main>
 
         <footer className="site-footer">
-          <div className="footer-grid">
-            <div>
-              <div className="logo-container small">
-                <span>Lucid</span>
+          <div className="container">
+            <div className="footer-grid">
+              <div className="footer-brand-col">
+                <Link to="/" className="logo-container small">
+                  <img src={logo} alt="Lucid logo" />
+                  <span className="logo-text">Lucid</span>
+                </Link>
+                <p className="footer-tagline">
+                  The AI visual tutor that helps you see, understand, and remember complex ideas.
+                </p>
+                <div className="footer-socials">
+                  <a
+                    href="https://instagram.com/lucidai_company"
+                    aria-label="Instagram"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Instagram size={17} />
+                  </a>
+                  <a
+                    href="https://x.com/lucid_startup"
+                    aria-label="Twitter"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Twitter size={17} />
+                  </a>
+                  <a
+                    href="https://facebook.com/lucidai.company"
+                    aria-label="Facebook"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Facebook size={17} />
+                  </a>
+                  <a
+                    href="https://linkedin.com/company/lucidcompany"
+                    aria-label="LinkedIn"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Linkedin size={17} />
+                  </a>
+                </div>
               </div>
-              <p className="footer-tagline">The autonomous coursework & assignment engine for ambitious students.</p>
-              <div className="footer-socials">
-                <a href="https://instagram.com/lucidai_company" aria-label="Instagram"><Instagram size={18} /></a>
-                <a href="https://x.com/lucid_startup" aria-label="Twitter"><Twitter size={18} /></a>
-                <a href="https://facebook.com/lucidai.company" aria-label="Facebook"><Facebook size={18} /></a>
-                <a href="https://linkedin.com/company/lucidcompany" aria-label="LinkedIn"><Linkedin size={18} /></a>
+
+              <div>
+                <h4>Product</h4>
+                <a href="/#studio-demo">Interactive Demo</a>
+                <a href="/#guide">Learning Science</a>
+                <a href="/#plan">How It Works</a>
+                <a href={APP_URL}>Start Learning Free</a>
+              </div>
+
+              <div>
+                <h4>Legal</h4>
+                <Link to="/privacy">Privacy Policy</Link>
+                <Link to="/terms">Terms &amp; Conditions</Link>
               </div>
             </div>
-            <div>
-              <h4>Product</h4>
-              <Link to="/">Home</Link>
-              <a href="https://app.lucid-ai.co">Get Started</a>
-            </div>
-            <div>
-              <h4>Legal</h4>
-              <Link to="/privacy">Privacy Policy</Link>
-              <Link to="/terms">Terms & Conditions</Link>
+
+            <div className="footer-bottom">
+              <p>© {new Date().getFullYear()} Lucid AI. Built for visual learners everywhere.</p>
             </div>
           </div>
-          <p className="footer-bottom">© {new Date().getFullYear()} Lucid AI. Designed for learners everywhere.</p>
         </footer>
       </div>
     </Router>

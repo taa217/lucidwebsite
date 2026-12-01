@@ -1,32 +1,20 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Zap,
+  ArrowDown,
   ArrowRight,
-  Clock,
-  CheckCircle2,
-  Layers,
-  ShieldCheck,
-  BookOpen,
-  FileText,
-  Sparkles,
-  ChevronDown,
   Check,
+  ChevronDown,
+  FileText,
+  Mic,
+  RotateCcw,
+  Sparkles,
   X,
-  Star,
-  Lock,
-  Cpu
 } from 'lucide-react';
-import { CourseworkShowcase } from '../components/CourseworkShowcase';
+import { VisualTutorShowcase } from '../components/VisualTutorShowcase';
+import { LearningPillars } from '../components/LearningPillars';
 
-const HeroBackground = () => (
-  <div className="hero-bg-container" aria-hidden="true">
-    <div className="hero-ambient-aura top-aura" />
-    <div className="hero-ambient-aura accent-aura" />
-    <div className="hero-subtle-grid" />
-    <div className="hero-bg-overlay" />
-  </div>
-);
+const APP_URL = 'https://app.lucid-ai.co/learn';
 
 interface FaqItem {
   question: string;
@@ -35,37 +23,88 @@ interface FaqItem {
 
 const FAQS: FaqItem[] = [
   {
-    question: "How does Lucid make sure the solved coursework matches my professor's rubric?",
+    question: 'How is Lucid different from ChatGPT or watching YouTube lectures?',
     answer:
-      "When you connect Canvas, Google Classroom, or upload your assignment, Lucid ingests the exact grading criteria and rubric tables. Before producing your final solution, our automated Rubric Audit Engine evaluates each requirement point-by-point, verifying that every required derivation, source citation, and formatting parameter is completely satisfied."
+      'Chatbots hand you walls of text to read, and pre-recorded videos move at someone else’s pace. Lucid builds an interactive, narrated visual lesson tailored to your exact question and level—complete with clickable diagrams, Own Link analogies, Active Recall checks, Reverse Review, and a live voice tutor you can interrupt anytime.',
   },
   {
-    question: "Can I use Lucid if my classes don't use Canvas or Google Classroom?",
+    question: 'Can I upload my own lecture slides, textbook chapters, or study notes?',
     answer:
-      "Absolutely. While Lucid seamlessly connects to Canvas and Google Classroom in 1-click, you can also manually drag-and-drop any assignment prompt, syllabus PDF, lecture slides, or rubric file. Lucid will parse them instantly and generate the solution."
+      'Yes. Upload PDFs, readings, or class notes and mention them with @ right in your prompt. Lucid grounds every diagram, key term, and worked example directly in your own course material.',
   },
   {
-    question: "Is my coursework private and confidential?",
+    question: 'What subjects does Lucid teach visually?',
     answer:
-      "Yes, 100%. Your assignments, documents, and student profile are strictly confidential and encrypted at rest and in transit. Your work is never used to train public models or shared with third parties."
+      'Lucid adapts its visual strategy to what you’re studying: interactive simulations for calculus, physics, and CS algorithms; spatial memory routes for biology, anatomy, and history; radial mind maps for dense readings; and SEE visual mnemonics for terminology and formulas.',
   },
   {
-    question: "What types of coursework can Lucid solve?",
+    question: 'How does Lucid help me actually remember concepts for exams?',
     answer:
-      "Lucid handles STEM problem sets (calculus, physics, chemistry, engineering), programming assignments (Python, Java, C++, algorithms), long-form essays, case studies, lab reports, and weekly discussion board posts across 100+ disciplines."
+      'Every lesson applies cognitive memory principles: big-picture Spatial Maps, concrete visual anchors stored in your Memory Vault, gentle Active Recall checkpoints, and a 60-second Reverse Review that masks labels so you practice retrieval on a 1d → 3d → 7d → 14d spaced schedule.',
   },
   {
-    question: "Can I choose how detailed or stepwise the answers are?",
+    question: 'Can I talk to Lucid out loud when I get confused mid-lesson?',
     answer:
-      "Yes! You can toggle between 4 dedicated solver strategies: Stepwise (shows all intermediate work), Rigorous (deep academic proofs & theoretical context), Concise (direct answers and formulas), or Collaborative (interactive co-pilot)."
-  }
+      'Yes. Click Ask Live from any visual scene to open Live Classroom. Your voice tutor sees the exact diagram on your screen, listens when you interrupt with a question, highlights specific steps on the board, and sketches new 2D diagrams in real time.',
+  },
+  {
+    question: 'Is Lucid free to try, and do I control my study data?',
+    answer:
+      'You can start learning free with no credit card required. When you want higher monthly lesson and narration limits, Lucid Pro includes a 7-day trial for $1 ($24/month billed annually or $30/month, cancel anytime). Your uploaded documents and Memory Vault stay private—you can edit or clear your memory anytime.',
+  },
 ];
 
-export const Home = () => {
+interface SubjectExample {
+  field: string;
+  format: string;
+  prompt: string;
+  outcome: string;
+}
+
+const SUBJECT_EXAMPLES: SubjectExample[] = [
+  {
+    field: 'Calculus & Math',
+    format: 'Interactive Simulation',
+    prompt: '“Explain derivatives and the chain rule visually and intuitively”',
+    outcome: 'Live tangent sliders, rate-of-change graphs, and zero-jargon intuition.',
+  },
+  {
+    field: 'Biology & Pre-Med',
+    format: 'Memory Route',
+    prompt: '“Walk me through how an action potential fires across a neuron”',
+    outcome: 'Ordered Memory Palace stations with vivid anchors you can trace backwards.',
+  },
+  {
+    field: 'Computer Science',
+    format: 'Flow Pipeline',
+    prompt: '“Show me how recursion and the call stack unfold step by step”',
+    outcome: 'Animated execution frames that make base cases and unwinding effortless.',
+  },
+  {
+    field: 'Economics & Finance',
+    format: 'Contrast Split',
+    prompt: '“Teach me how inflation and interest rates interact with a real example”',
+    outcome: 'Cause-and-effect loops plus common-trap vs. reality breakdowns.',
+  },
+  {
+    field: 'Your Own Course PDFs',
+    format: 'Spatial Mind Map',
+    prompt: '“@[Week_06_Slides.pdf] Turn this lecture into a 5-minute visual lesson”',
+    outcome: 'Your professor’s exact definitions mapped into a calm, navigable visual story.',
+  },
+  {
+    field: 'Exam Prep & Revision',
+    format: '60s Reverse Review',
+    prompt: '“Test me backwards on everything I studied this week”',
+    outcome: 'Masked visual diagrams that expose fuzzy gaps before exam day does.',
+  },
+];
+
+export const Home: React.FC = () => {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const toggleFaq = (index: number) => {
-    setOpenFaqIndex(openFaqIndex === index ? null : index);
+    setOpenFaqIndex((prev) => (prev === index ? null : index));
   };
 
   return (
@@ -73,426 +112,316 @@ export const Home = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={{ duration: 0.3 }}
       className="page-content"
     >
-      {/* ──────────────────────────────────────────────────
-          SECTION 1: THE HERO (Passes Donald Miller's Grunt Test)
-          ────────────────────────────────────────────────── */}
-      <div className="hero-and-demo-container">
-        <HeroBackground />
+      {/* ──────────────────────────────────────────────────────────────
+          1. HERO — StoryBrand 5-Second Grunt Test
+             • What we offer: AI visual tutor turning any topic/PDF into
+               narrated, interactive visual lessons
+             • How it makes life better: Complex ideas click in minutes
+               and stay in memory
+             • Direct CTA + Transitional CTA
+         ────────────────────────────────────────────────────────────── */}
+      <section className="hero-section">
+        <div className="container hero-grid">
+          <div className="hero-copy">
+            <p className="hero-kicker">AI Visual Tutor · Visual Studio &amp; Live Voice</p>
 
-        <section className="hero-impressive cluely-style-hero">
-          <div className="hero-split-container">
-            <div className="hero-content-wrapper">
-              {/* Eyebrow Label */}
-              <motion.div
-                className="hero-category-label"
-                initial={{ y: 15, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.2, duration: 0.6 }}
-              >
-                <span>The AI Coursework & Assignment Solver</span>
-                <span className="label-sep">/</span>
-                <span className="label-highlight">Canvas & Classroom Synced</span>
-              </motion.div>
+            <h1 className="hero-headline">
+              Stop rereading.
+              <br />
+              Start <em>seeing</em> how ideas work.
+            </h1>
 
-              {/* Main Headline */}
-              <motion.h1
-                className="mega-headline cluely-headline hero-headline-split"
-                initial={{ y: 30, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.3, duration: 0.8 }}
-              >
-                Your Coursework & Assignments. <br />
-                <span className="headline-gradient">Done in Minutes.</span>
-              </motion.h1>
+            <p className="hero-sub">
+              Lucid turns any complex concept, lecture slide, or PDF into an interactive, narrated
+              visual lesson—so hard subjects click in minutes and stay in memory on exam day.
+            </p>
 
-              {/* Subheadline (StoryBrand Guide Positioning) */}
-              <motion.p
-                className="hero-sub cluely-sub hero-sub-split"
-                initial={{ y: 30, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.4, duration: 0.8 }}
-              >
-                Lucid connects directly to Canvas and Google Classroom, analyzes your course
-                materials, and writes complete, verified solutions tailored to your professor’s exact
-                grading rubric.
-              </motion.p>
-
-              {/* CTAs */}
-              <motion.div
-                className="hero-ctas cluely-ctas hero-ctas-split"
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.5 }}
-              >
-                <a
-                  href="https://app.lucid-ai.co"
-                  className="btn-glow cluely-main-btn"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    textDecoration: 'none',
-                    borderRadius: '50px'
-                  }}
-                >
-                  <Zap size={20} fill="currentColor" />
-                  <span>Start Solving Free</span>
-                  <ArrowRight size={18} />
-                </a>
-
-                <a href="#how-it-works" className="btn-secondary-hero">
-                  <span>See How It Works</span>
-                </a>
-              </motion.div>
-
-              {/* Micro Trust Stats */}
-              <motion.div
-                className="hero-social-proof hero-proof-split"
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.6 }}
-              >
-                <div className="proof-item">
-                  <CheckCircle2 size={15} className="proof-icon" />
-                  <span>4,200+ Assignments Solved this Week</span>
-                </div>
-                <div className="proof-dot">•</div>
-                <div className="proof-item">
-                  <ShieldCheck size={15} className="proof-icon" />
-                  <span>100% Confidential & Secure</span>
-                </div>
-                <div className="proof-dot">•</div>
-                <div className="proof-item">
-                  <Star size={15} className="proof-icon" />
-                  <span>99.4% Rubric Alignment</span>
-                </div>
-              </motion.div>
+            <div className="hero-actions">
+              <a href={APP_URL} className="btn-cta-primary" id="hero-start-learning-cta">
+                <span>Start Learning Free</span>
+                <ArrowRight size={17} />
+              </a>
+              <a href="#studio-demo" className="btn-cta-secondary" id="hero-try-demo-cta">
+                <span>Try Interactive Demo</span>
+                <ArrowDown size={16} />
+              </a>
             </div>
 
-            {/* Right Side Visual: Free Students Card */}
-            <motion.div
-              className="hero-visual-card-side"
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ delay: 0.4, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <div className="freedom-image-wrapper">
-                <img
-                  src={process.env.PUBLIC_URL + '/students-freedom.jpg'}
-                  alt="Happy, carefree university students relaxing on campus after finishing coursework"
-                  className="freedom-photo"
-                />
-                <div className="freedom-photo-overlay" />
-              </div>
-            </motion.div>
+            <ul className="hero-reassurance" aria-label="Key highlights">
+              <li>
+                <Sparkles size={14} />
+                <span>Free to start — no card needed</span>
+              </li>
+              <li>
+                <FileText size={14} />
+                <span>Upload PDFs &amp; slides</span>
+              </li>
+              <li>
+                <Mic size={14} />
+                <span>Live voice tutor included</span>
+              </li>
+            </ul>
           </div>
-        </section>
 
-        {/* Live Showcase Overlap Window */}
-        <section className="demo-showcase cluely-showcase">
-          <div className="glass-frame active">
-            <CourseworkShowcase />
-            <div className="glow-effect" />
-          </div>
-        </section>
-      </div>
-
-      {/* ──────────────────────────────────────────────────
-          SECTION 2: THE PROBLEM / THE STAKES (Agitate the Pain)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section problem-section" id="problem">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            College shouldn’t feel like an endless <br />
-            <span className="text-highlight-danger">11:59 PM panic attack.</span>
-          </h2>
-          <p className="section-description">
-            You enrolled just to graduate—not to sacrifice your health,
-            sleep, and weekends formatting bibliographies and solving repetitive busywork.
-          </p>
-
-          <div className="problem-cards-grid">
-            <div className="problem-card">
-              <div className="problem-icon-wrapper danger">
-                <Clock size={24} />
-              </div>
-              <h3>The 11:59 PM Sunday Panic</h3>
-              <p>
-                Staring at a blank document with the Canvas countdown ticking away. Juggling 4
-                different course deadlines at once with zero time to sleep or recharge.
-              </p>
-            </div>
-
-            <div className="problem-card">
-              <div className="problem-icon-wrapper warning">
-                <FileText size={24} />
-              </div>
-              <h3>Cryptic Rubrics & 50-Page Syllabi</h3>
-              <p>
-                Strict professors docking full letter grades over hidden formatting requirements,
-                unclear guidelines, and obscure citation styles buried deep in course PDFs.
-              </p>
-            </div>
-
-            <div className="problem-card">
-              <div className="problem-icon-wrapper muted">
-                <BookOpen size={24} />
-              </div>
-              <h3>Endless Repetitive Busywork</h3>
-              <p>
-                Spending 30+ hours every week on low-value assignments that test your patience
-                rather than your actual intelligence or career skills.
-              </p>
-            </div>
+          <div className="hero-media">
+            <figure className="hero-photo-frame">
+              <img
+                src={`${process.env.PUBLIC_URL}/visual-learning-hero.jpg`}
+                alt="A smiling student experiencing a clear visual breakthrough at a sunlit library desk with Lucid"
+                className="hero-photo"
+              />
+            </figure>
           </div>
         </div>
       </section>
 
-      {/* ──────────────────────────────────────────────────
-          SECTION 3: THE 3-STEP PLAN (Simple Process Plan)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section how-it-works-section" id="how-it-works">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            From assignment prompt to ready-to-submit <br />
-            in 3 simple steps.
-          </h2>
-          <p className="section-description">
-            No complicated workflows. Lucid seamlessly connects to your coursework and does the
-            heavy lifting for you.
-          </p>
-
-          <div className="steps-container">
-            {/* Step 1 */}
-            <div className="step-card">
-              <div className="step-number-badge">01</div>
-              <div className="step-content">
-                <div className="step-icon-box">
-                  <BookOpen size={22} />
-                </div>
-                <h3>1-Click Classroom Sync</h3>
-                <p>
-                  Connect your Google Classroom or Canvas in one click, or drag-and-drop any
-                  homework prompt. Lucid automatically pulls in upcoming tasks, due dates, instructor
-                  guidelines, and lecture attachments.
-                </p>
-                <div className="step-tag-pill">Canvas • Google Classroom • PDF Upload</div>
-              </div>
-            </div>
-
-            {/* Step 2 */}
-            <div className="step-card active-step">
-              <div className="step-number-badge">02</div>
-              <div className="step-content">
-                <div className="step-icon-box">
-                  <Cpu size={22} />
-                </div>
-                <h3>Auto-Solve with Rubric Audit</h3>
-                <p>
-                  Lucid’s frontier reasoning models digest your lecture materials and solve each
-                  problem step-by-step. Our Rubric Audit Engine checks off every single grading
-                  criterion before you ever see the draft.
-                </p>
-                <div className="step-tag-pill active">Stepwise Proofs • 100% Rubric Match</div>
-              </div>
-            </div>
-
-            {/* Step 3 */}
-            <div className="step-card">
-              <div className="step-number-badge">03</div>
-              <div className="step-content">
-                <div className="step-icon-box">
-                  <CheckCircle2 size={22} />
-                </div>
-                <h3>Review, Export & Submit</h3>
-                <p>
-                  Inspect the polished solution in your interactive document canvas. Download as
-                  formatted Word, PDF, or Markdown with equations and citations ready to turn in
-                  ahead of the deadline.
-                </p>
-                <div className="step-tag-pill">Word • PDF • Markdown • Citations</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ──────────────────────────────────────────────────
-          SECTION 4: FEATURES BENTO GRID (The Guide's Authority)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section features-section" id="features">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            Built for real homework, <br />
-            not generic chat.
-          </h2>
-          <p className="section-description">
-            Regular AI guesses and misses your teacher’s grading rules. Lucid follows your actual
-            class notes and assignment instructions.
-          </p>
-
-          <div className="bento-grid-modern">
-            {/* Feature 1: Large Bento */}
-            <div className="bento-cell large-cell">
-              <div className="bento-cell-header">
-                <span className="bento-icon-pill">
-                  <BookOpen size={18} />
-                </span>
-              </div>
-              <h3>Connects to Canvas & Google Classroom</h3>
-              <p>
-                No more copying and pasting prompts. Sync your classes once to pull in due dates,
-                slides, and assignment files automatically.
-              </p>
-              <div className="lms-logos-row">
-                <span className="lms-chip">Canvas</span>
-                <span className="lms-chip">Google Classroom</span>
-                <span className="lms-chip">PDF & Word</span>
-              </div>
-            </div>
-
-            {/* Feature 2: Rubric Audit */}
-            <div className="bento-cell">
-              <div className="bento-cell-header">
-                <span className="bento-icon-pill">
-                  <ShieldCheck size={18} />
-                </span>
-              </div>
-              <h3>Checks every grading rule</h3>
-              <p>
-                Reviews your draft against your teacher’s rubric so you don’t lose points on
-                missing steps or citations.
-              </p>
-            </div>
-
-            {/* Feature 3: Solver Strategies */}
-            <div className="bento-cell">
-              <div className="bento-cell-header">
-                <span className="bento-icon-pill">
-                  <Layers size={18} />
-                </span>
-              </div>
-              <h3>Pick your level of detail</h3>
-              <p>
-                Switch between quick answers, full step-by-step work, deep explanations, or
-                study-partner mode.
-              </p>
-            </div>
-
-            {/* Feature 4: Grounded in Course Material */}
-            <div className="bento-cell">
-              <div className="bento-cell-header">
-                <span className="bento-icon-pill">
-                  <FileText size={18} />
-                </span>
-              </div>
-              <h3>Uses your actual class notes</h3>
-              <p>
-                Reads your professor’s slides, readings, and lab guides so solutions match the exact
-                formulas taught in your course.
-              </p>
-            </div>
-
-            {/* Feature 5: Multi-Model Intelligence */}
-            <div className="bento-cell">
-              <div className="bento-cell-header">
-                <span className="bento-icon-pill">
-                  <Sparkles size={18} />
-                </span>
-              </div>
-              <h3>Powered by Gemini 4, GPT-6.2 & Claude</h3>
-              <p>
-                Use the right AI for every class—<strong>Gemini 4 Carbon</strong> for deep
-                research, <strong>GPT-6.2 Astra</strong> for math and coding, and{' '}
-                <strong>Claude Sonnet 5.5 / Fable 5.2</strong> for clear writing.
-              </p>
-            </div>
-          </div>
-
-          {/* Full-width Privacy & Originality Bar */}
-          <div className="bento-trust-bar">
-            <span className="bento-icon-pill">
-              <Lock size={17} />
-            </span>
+      {/* ──────────────────────────────────────────────────────────────
+          2. VALUE STACK — 3 Immediate Outcomes (StoryBrand Clarity Bar)
+         ────────────────────────────────────────────────────────────── */}
+      <section className="value-stack-band" aria-label="Core learning outcomes">
+        <div className="container value-stack-grid">
+          <div className="value-item">
+            <span className="value-num">01</span>
+            <h2>See the big picture first</h2>
             <p>
-              <strong>Private and never shared:</strong> Your files stay encrypted, are never used
-              to train public AI, and every solution is written fresh from scratch.
+              Every lesson opens with a clean Spatial Map so you grasp how pieces connect before
+              diving into equations or terminology.
+            </p>
+          </div>
+
+          <div className="value-item">
+            <span className="value-num">02</span>
+            <h2>Explore—don’t just skim</h2>
+            <p>
+              Manipulate live diagrams, reframe tricky steps into personal analogies with{' '}
+              <em>Own Link</em>, or ask questions out loud by voice.
+            </p>
+          </div>
+
+          <div className="value-item">
+            <span className="value-num">03</span>
+            <h2>Remember it when it counts</h2>
+            <p>
+              Active recall checkpoints and 60-second <em>Reverse Review</em> cement what you saw
+              into long-term memory automatically.
             </p>
           </div>
         </div>
       </section>
 
-      {/* ──────────────────────────────────────────────────
-          SECTION 5: THE TRANSFORMATION (Before vs After)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section transformation-section" id="comparison">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            Reclaim 15+ hours every single week.
-          </h2>
-          <p className="section-description">
-            Here is what happens when you switch from the old manual grind to Lucid.
-          </p>
+      {/* ──────────────────────────────────────────────────────────────
+          3. INTERACTIVE PRODUCT EXPERIENCE — Transitional Call to Action
+             Visitors experience Visual Studio, Own Link, Reverse Review,
+             Active Recall, and Live Voice directly on the homepage.
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section section-demo" id="studio-demo">
+        <div className="container">
+          <div className="section-head centered">
+            <p className="section-eyebrow">Experience Lucid in 30 Seconds</p>
+            <h2 className="section-heading">
+              Don’t take our word for it—<em>feel a concept click.</em>
+            </h2>
+            <p className="section-lead">
+              Drag the tangent slider below, click <strong>Own Link</strong> to change the analogy,
+              toggle <strong>Reverse Review</strong> to test your memory, or switch to{' '}
+              <strong>Live Voice</strong>.
+            </p>
+          </div>
 
-          <div className="comparison-cards-grid">
-            {/* The Old Way */}
-            <div className="comparison-card old-way">
-              <div className="comparison-header">
-                <span className="badge-comparison danger">Without Lucid</span>
-                <h3>The 11:59 PM Grind</h3>
-              </div>
-              <ul className="comparison-list">
+          <VisualTutorShowcase />
+        </div>
+      </section>
+
+      {/* ──────────────────────────────────────────────────────────────
+          4. THE PROBLEM & THE STAKES — StoryBrand Villain & Pain Points
+             Villain: Passive walls of text & forgettable cramming
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section section-tinted" id="problem">
+        <div className="container">
+          <div className="section-head">
+            <p className="section-eyebrow">The Real Obstacle</p>
+            <h2 className="section-heading">
+              You’re not bad at hard subjects.
+              <br />
+              You’ve been forced to learn them from <em>walls of text.</em>
+            </h2>
+            <p className="section-lead">
+              Your brain processes visual structure in milliseconds—yet almost every textbook,
+              lecture recording, and AI chatbot still expects you to absorb abstract systems through
+              endless static paragraphs.
+            </p>
+          </div>
+
+          <div className="problem-grid">
+            <article className="problem-item">
+              <span className="problem-tag">External Friction</span>
+              <h3>Dense slides hide how the system fits together</h3>
+              <p>
+                You get dropped straight into formulas, jargon, and 60-slide decks without ever
+                seeing the mental map connecting step one to step ten.
+              </p>
+            </article>
+
+            <article className="problem-item">
+              <span className="problem-tag">Internal Frustration</span>
+              <h3>Rereading feels productive—until exam day</h3>
+              <p>
+                Staring at the same paragraph four times and highlighting half the page creates the
+                illusion of understanding, only to go blank when the test paper lands in front of
+                you.
+              </p>
+            </article>
+
+            <article className="problem-item">
+              <span className="problem-tag">Why Generic AI Fails</span>
+              <h3>Chatbots answer with five more paragraphs</h3>
+              <p>
+                When you’re already overwhelmed, another wall of text doesn’t untangle the idea. You
+                don’t need more words—you need to <em>see</em> the mechanism move.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* ──────────────────────────────────────────────────────────────
+          5. THE GUIDE — StoryBrand Empathy + Authority
+             Lucid is the Guide (Yoda), the Learner is the Hero.
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section" id="guide">
+        <div className="container">
+          <div className="guide-intro">
+            <p className="section-eyebrow">Your Visual Learning Guide</p>
+            <h2 className="section-heading">
+              We know how exhausting it feels to study for hours and still feel lost.
+            </h2>
+            <p className="guide-authority-copy">
+              That’s why Lucid isn’t another chat box. Every lesson is engineered around proven
+              cognitive memory principles—<strong>Concentrate, Create, Connect, and Recall</strong>
+              —turning passive reading into interactive visual understanding that stays with you.
+            </p>
+          </div>
+
+          <LearningPillars />
+        </div>
+      </section>
+
+      {/* ──────────────────────────────────────────────────────────────
+          6. THE 3-STEP PLAN — StoryBrand Process Plan
+             Removes confusion and lowers the barrier to action.
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section section-tinted" id="plan">
+        <div className="container">
+          <div className="section-head centered">
+            <p className="section-eyebrow">Simple 3-Step Plan</p>
+            <h2 className="section-heading">
+              From confused to crystal clear in <em>three steps.</em>
+            </h2>
+            <p className="section-lead">
+              No setup overhead or steep learning curve. Bring whatever you’re studying today and
+              watch it turn into a lesson built for how your mind actually learns.
+            </p>
+          </div>
+
+          <div className="plan-grid">
+            <div className="plan-step">
+              <div className="plan-step__num">01</div>
+              <h3>Ask a topic or drop your notes</h3>
+              <p>
+                Type what you’re trying to master—or upload lecture slides, readings, and PDFs so
+                Lucid teaches directly from your actual course material.
+              </p>
+              <span className="plan-step__meta">Any Question · PDFs · Lecture Slides</span>
+            </div>
+
+            <div className="plan-step">
+              <div className="plan-step__num">02</div>
+              <h3>Watch, interact &amp; ask out loud</h3>
+              <p>
+                Step through narrated visual scenes at your own speed, swap analogies with{' '}
+                <em>Own Link</em>, or tap <em>Ask Live</em> to talk through tricky spots by voice.
+              </p>
+              <span className="plan-step__meta">Visual Studio · Own Link · Live Voice</span>
+            </div>
+
+            <div className="plan-step">
+              <div className="plan-step__num">03</div>
+              <h3>Lock it in with Reverse Review</h3>
+              <p>
+                Spend 60 seconds walking backwards through masked labels to cement the diagram in
+                long-term memory—with automatic spaced refreshers before your exam.
+              </p>
+              <span className="plan-step__meta">Active Recall · 1d → 3d → 7d → 14d</span>
+            </div>
+          </div>
+
+          <div className="plan-cta-wrap">
+            <a href={APP_URL} className="btn-cta-primary" id="plan-start-learning-cta">
+              <span>Start Your First Visual Lesson Free</span>
+              <ArrowRight size={17} />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* ──────────────────────────────────────────────────────────────
+          7. THE TRANSFORMATION — Avoiding Failure & Achieving Success
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section" id="transformation">
+        <div className="container">
+          <div className="section-head centered">
+            <p className="section-eyebrow">The Shift</p>
+            <h2 className="section-heading">
+              What changes when you learn with your <em>eyes</em>, not just a highlighter.
+            </h2>
+          </div>
+
+          <div className="transform-grid">
+            <div className="transform-card before">
+              <span className="transform-label muted">The Old Way · Passive Grinding</span>
+              <h3>Hours spent reading, little retained</h3>
+              <ul className="transform-list">
                 <li>
-                  <X size={16} className="x-icon" />
-                  <span>Spending 25–35 hours a week grinding repetitive homework</span>
+                  <X size={16} className="icon-miss" />
+                  <span>Rereading dense chapters three times without seeing the big picture</span>
                 </li>
                 <li>
-                  <X size={16} className="x-icon" />
-                  <span>Staring at Canvas at 1:00 AM with 3 unfinished tasks</span>
+                  <X size={16} className="icon-miss" />
+                  <span>Skimming 90-minute recorded lectures at 2x speed and spacing out</span>
                 </li>
                 <li>
-                  <X size={16} className="x-icon" />
-                  <span>Losing points over obscure rubric rules buried in syllabus PDFs</span>
+                  <X size={16} className="icon-miss" />
+                  <span>Asking AI chat and getting another wall of text you forget by morning</span>
                 </li>
                 <li>
-                  <X size={16} className="x-icon" />
-                  <span>Chronic sleep deprivation, missing out on social life and fitness</span>
-                </li>
-                <li>
-                  <X size={16} className="x-icon" />
-                  <span>Constant anxiety and imposter syndrome</span>
+                  <X size={16} className="icon-miss" />
+                  <span>Late-night cramming and hoping fragile memorization survives the exam</span>
                 </li>
               </ul>
             </div>
 
-            {/* The Lucid Way */}
-            <div className="comparison-card lucid-way">
-              <div className="comparison-header">
-                <span className="badge-comparison success">With Lucid</span>
-                <h3>Academic Peace of Mind</h3>
-              </div>
-              <ul className="comparison-list">
+            <div className="transform-card after">
+              <span className="transform-label accent">With Lucid · Visual Mastery</span>
+              <h3>Deep clarity you can explain in your own words</h3>
+              <ul className="transform-list">
                 <li>
-                  <Check size={16} className="check-icon" />
-                  <span>Assignments completed accurately in minutes, not hours</span>
+                  <Check size={16} className="icon-hit" />
+                  <span>See the entire Spatial Map in the first minute so every detail has a home</span>
                 </li>
                 <li>
-                  <Check size={16} className="check-icon" />
-                  <span>1-click sync with Canvas & Google Classroom tasks</span>
+                  <Check size={16} className="icon-hit" />
+                  <span>Watch mechanisms move, click to inspect, and tune analogies to your world</span>
                 </li>
                 <li>
-                  <Check size={16} className="check-icon" />
-                  <span>100% Rubric Audit verification ensures maximum points</span>
+                  <Check size={16} className="icon-hit" />
+                  <span>Talk naturally with a live voice tutor who highlights and draws on your board</span>
                 </li>
                 <li>
-                  <Check size={16} className="check-icon" />
-                  <span>8 hours of sleep every night and totally free weekends</span>
-                </li>
-                <li>
-                  <Check size={16} className="check-icon" />
-                  <span>High GPA with zero burnout and total confidence</span>
+                  <Check size={16} className="icon-hit" />
+                  <span>Walk into exams calm—recalling visual anchors weeks later with ease</span>
                 </li>
               </ul>
             </div>
@@ -500,108 +429,73 @@ export const Home = () => {
         </div>
       </section>
 
-      {/* ──────────────────────────────────────────────────
-          SECTION 6: STUDENT TESTIMONIALS (Social Proof)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section testimonials-section">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            Loved by students at top universities.
-          </h2>
+      {/* ──────────────────────────────────────────────────────────────
+          8. ACROSS EVERY SUBJECT — Identity Mirror (Picture Yourself Succeeding)
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section section-tinted" id="subjects">
+        <div className="container">
+          <div className="section-head centered">
+            <p className="section-eyebrow">Built for What You’re Studying Right Now</p>
+            <h2 className="section-heading">
+              One visual studio. <em>Every demanding subject.</em>
+            </h2>
+            <p className="section-lead">
+              Whether you’re preparing for university midterms, learning to code, or mastering a new
+              field on your own, Lucid adapts its pace, depth, and visual style to fit you.
+            </p>
+          </div>
 
-          <div className="testimonials-grid">
-            <div className="testimonial-card">
-              <div className="testimonial-stars">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={15} fill="#FBBF24" color="#FBBF24" />
-                ))}
-              </div>
-              <p className="testimonial-quote">
-                "Lucid cut my weekly problem set time from 20 hours to about 3 hours. The Rubric
-                Audit caught two missing derivations my professor definitely would have docked me
-                for."
-              </p>
-              <div className="testimonial-author">
-                <div className="author-avatar">SM</div>
-                <div>
-                  <strong>Sarah M.</strong>
-                  <span>Mechanical Engineering, Junior</span>
+          <div className="subjects-grid">
+            {SUBJECT_EXAMPLES.map((item) => (
+              <a key={item.field} href={APP_URL} className="subject-card">
+                <div className="subject-card__meta">
+                  <span className="subject-card__field">{item.field}</span>
+                  <span className="subject-card__format">{item.format}</span>
                 </div>
-              </div>
-            </div>
-
-            <div className="testimonial-card">
-              <div className="testimonial-stars">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={15} fill="#FBBF24" color="#FBBF24" />
-                ))}
-              </div>
-              <p className="testimonial-quote">
-                "It literally connects right into Canvas. I click 'Auto-Solve' on my economics problem
-                sets and it cites the exact slides from lecture. I haven't stressed about an 11:59 PM
-                deadline in months."
-              </p>
-              <div className="testimonial-author">
-                <div className="author-avatar">AK</div>
-                <div>
-                  <strong>Alex K.</strong>
-                  <span>Economics & Finance, Senior</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="testimonial-card">
-              <div className="testimonial-stars">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={15} fill="#FBBF24" color="#FBBF24" />
-                ))}
-              </div>
-              <p className="testimonial-quote">
-                "I used to pull Sunday all-nighters every single week. Now my entire week’s coursework
-                is ready to submit by Friday afternoon. Worth every single penny."
-              </p>
-              <div className="testimonial-author">
-                <div className="author-avatar">JT</div>
-                <div>
-                  <strong>Jordan T.</strong>
-                  <span>Pre-Med / Biology, Sophomore</span>
-                </div>
-              </div>
-            </div>
+                <p className="subject-card__prompt">{item.prompt}</p>
+                <p className="subject-card__outcome">{item.outcome}</p>
+                <span className="subject-card__link">
+                  <span>Open in Lucid</span>
+                  <ArrowRight size={13} />
+                </span>
+              </a>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ──────────────────────────────────────────────────
-          SECTION 7: FAQ ACCORDION (Overcoming Objections)
-          ────────────────────────────────────────────────── */}
-      <section className="storybrand-section faq-section" id="faq">
-        <div className="section-container">
-          <h2 className="section-main-heading">
-            Got questions? We've got answers.
-          </h2>
+      {/* ──────────────────────────────────────────────────────────────
+          9. FAQ — StoryBrand Objection Handling
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section" id="faq">
+        <div className="container">
+          <div className="section-head centered">
+            <p className="section-eyebrow">Questions &amp; Answers</p>
+            <h2 className="section-heading">Everything you’re wondering, answered clearly.</h2>
+          </div>
 
-          <div className="faq-accordion">
+          <div className="faq-list">
             {FAQS.map((faq, index) => {
               const isOpen = openFaqIndex === index;
               return (
-                <div
-                  key={index}
-                  className={`faq-item ${isOpen ? 'open' : ''}`}
-                  onClick={() => toggleFaq(index)}
-                >
-                  <div className="faq-question">
+                <div key={faq.question} className={`faq-item ${isOpen ? 'open' : ''}`}>
+                  <button
+                    type="button"
+                    className="faq-trigger"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleFaq(index)}
+                  >
                     <span>{faq.question}</span>
-                    <ChevronDown size={18} className={`faq-arrow ${isOpen ? 'rotated' : ''}`} />
-                  </div>
-                  <AnimatePresence>
+                    <ChevronDown size={18} className={`faq-chevron ${isOpen ? 'rotated' : ''}`} />
+                  </button>
+                  <AnimatePresence initial={false}>
                     {isOpen && (
                       <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.25 }}
-                        className="faq-answer"
+                        transition={{ duration: 0.22 }}
+                        className="faq-panel"
                       >
                         <p>{faq.answer}</p>
                       </motion.div>
@@ -614,20 +508,29 @@ export const Home = () => {
         </div>
       </section>
 
-      {/* ──────────────────────────────────────────────────
-          SECTION 8: FINAL CTA BANNER (Direct Close)
-          ────────────────────────────────────────────────── */}
-      <section className="explore-teaser">
-        <div className="cta-content">
-          <h2>Stop dreading 11:59 PM. Start finishing your coursework tonight.</h2>
-          <p className="cta-sub">
-            Join thousands of students who submit on time, boost their GPA, and reclaim their weekends.
-          </p>
-          <a href="https://app.lucid-ai.co" className="cta-btn">
-            <Zap size={20} fill="currentColor" />
-            <span>Start Solving Coursework Free</span>
-            <ArrowRight size={20} />
-          </a>
+      {/* ──────────────────────────────────────────────────────────────
+          10. FINAL DIRECT CTA — StoryBrand Close
+         ────────────────────────────────────────────────────────────── */}
+      <section className="section-cta-close">
+        <div className="container">
+          <div className="cta-banner">
+            <p className="cta-banner__eyebrow">Ready when you are</p>
+            <h2>Stop memorizing walls of text you’ll forget by Friday.</h2>
+            <p className="cta-banner__sub">
+              Bring your hardest concept or next lecture PDF—and experience what it feels like when
+              an idea finally clicks visually.
+            </p>
+            <div className="cta-banner__actions">
+              <a href={APP_URL} className="btn-cta-primary on-dark" id="final-start-learning-cta">
+                <span>Start Learning Free</span>
+                <ArrowRight size={17} />
+              </a>
+              <span className="cta-banner__note">
+                <RotateCcw size={13} />
+                <span>Visual Studio · Live Voice · Spaced Reverse Review</span>
+              </span>
+            </div>
+          </div>
         </div>
       </section>
     </motion.div>

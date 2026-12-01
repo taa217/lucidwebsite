@@ -1,6 +1,6 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Sun, Moon, ArrowRight, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Sun, Moon, ArrowRight } from 'lucide-react';
 import logo from '../../logo.svg';
 
 type NavbarProps = {
@@ -8,67 +8,81 @@ type NavbarProps = {
   onToggleTheme: () => void;
 };
 
+const APP_URL = 'https://app.lucid-ai.co/learn';
+
 export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
+  const [scrolled, setScrolled] = useState(false);
+  const location = useLocation();
+  const isHome = location.pathname === '/';
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const sectionHref = (hash: string) => (isHome ? hash : `/${hash}`);
+
   return (
-    <motion.header
-      className="site-header"
-      initial={{ y: -80, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-    >
-      <a href="/" className="logo-container" aria-label="Lucid Home">
-        <div className="logo-glow" />
-        <img src={logo} alt="Lucid logo" />
-        <span className="logo-text">Lucid</span>
-      </a>
+    <header className={`site-header ${scrolled ? 'site-header--scrolled' : ''}`}>
+      <div className="site-header__inner">
+        <Link to="/" className="logo-container" aria-label="Lucid Home">
+          <img src={logo} alt="Lucid logo" />
+          <span className="logo-text">Lucid</span>
+        </Link>
 
-      <nav className="header-nav desktop-nav">
-        <a href="#how-it-works" className="nav-link">
-          How It Works
-        </a>
-        <a href="#features" className="nav-link">
-          Features
-        </a>
-        <a href="#comparison" className="nav-link">
-          Why Lucid
-        </a>
-        <a href="#faq" className="nav-link">
-          FAQ
-        </a>
-        <a href="https://app.lucid-ai.co" className="nav-link external">
-          Log in
-        </a>
-        <a href="https://app.lucid-ai.co" className="btn-primary-nav">
-          <Zap size={14} fill="currentColor" />
-          <span>Start Free</span>
-          <ArrowRight size={14} />
-        </a>
-        <button
-          type="button"
-          className="theme-toggle"
-          onClick={onToggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-        </button>
-      </nav>
+        <nav className="header-nav desktop-nav" aria-label="Primary navigation">
+          <a href={sectionHref('#studio-demo')} className="nav-link">
+            Live Demo
+          </a>
+          <a href={sectionHref('#guide')} className="nav-link">
+            Learning Science
+          </a>
+          <a href={sectionHref('#plan')} className="nav-link">
+            How It Works
+          </a>
+          <a href={sectionHref('#faq')} className="nav-link">
+            FAQ
+          </a>
+        </nav>
 
-      <div className="mobile-actions">
-        <a href="https://app.lucid-ai.co" className="nav-link external">
-          Log in
-        </a>
-        <a href="https://app.lucid-ai.co" className="btn-primary compact">
-          Start Free
-        </a>
-        <button
-          type="button"
-          className="theme-toggle"
-          onClick={onToggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-        </button>
+        <div className="header-actions desktop-actions">
+          <a href={APP_URL} className="nav-link external">
+            Log in
+          </a>
+          <a href={APP_URL} className="btn-primary-nav" id="nav-start-learning-cta">
+            <span>Start Learning Free</span>
+            <ArrowRight size={15} />
+          </a>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={onToggleTheme}
+            aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            title={theme === 'light' ? 'Dark mode' : 'Light mode'}
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
+        </div>
+
+        <div className="mobile-actions">
+          <a href={APP_URL} className="nav-link external">
+            Log in
+          </a>
+          <a href={APP_URL} className="btn-primary-nav compact">
+            <span>Start Free</span>
+          </a>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={onToggleTheme}
+            aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
+        </div>
       </div>
-    </motion.header>
+    </header>
   );
 };
