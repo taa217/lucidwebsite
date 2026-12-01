@@ -1,10 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight,
-  Brain,
-  CheckCircle2,
-  Compass,
   Eye,
   FileText,
   Link2,
@@ -12,161 +9,286 @@ import {
   Pause,
   Play,
   RotateCcw,
-  SkipBack,
-  SkipForward,
   Sparkles,
-  Subtitles,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 
+type SubjectKey = 'calculus' | 'biology' | 'cs';
 type StudioMode = 'visual' | 'live';
-type AnalogyKey = 'driving' | 'cooking' | 'gaming' | 'sports';
+type AnalogyKey = 'driving' | 'cooking' | 'gaming' | 'music';
 
-interface AnalogyOption {
-  key: AnalogyKey;
+interface AnalogyCopy {
   label: string;
-  anchor: string;
-  headline: string;
-  explanation: string;
+  short: string;
 }
 
-const ANALOGIES: Record<AnalogyKey, AnalogyOption> = {
-  driving: {
-    key: 'driving',
-    label: 'Driving',
-    anchor: 'Your car speedometer',
-    headline: 'A derivative is your speedometer, not your trip average.',
-    explanation:
-      'Your odometer tells you how far you drove in an hour. The derivative is the exact needle reading at 2:14:03 PM—your instantaneous rate of change right now.',
+const SUBJECT_ANALOGIES: Record<SubjectKey, Record<AnalogyKey, AnalogyCopy>> = {
+  calculus: {
+    driving: {
+      label: 'Driving',
+      short: 'Like your car speedometer at one exact second, not your trip average.',
+    },
+    cooking: {
+      label: 'Cooking',
+      short: 'Like how fast the oven climbs at minute 12, not the whole roast.',
+    },
+    gaming: {
+      label: 'Gaming',
+      short: 'Like burst DPS during a two-second combo, not total match damage.',
+    },
+    music: {
+      label: 'Music',
+      short: 'Like the exact tempo shift in one measure of a song.',
+    },
   },
-  cooking: {
-    key: 'cooking',
-    label: 'Cooking',
-    anchor: 'Roasting pan temperature rise',
-    headline: 'A derivative is how fast the oven heats at this exact second.',
-    explanation:
-      'Instead of waiting 40 minutes to check the roast, the derivative tells you how many degrees per minute the temperature is climbing right at minute 12.',
+  biology: {
+    driving: {
+      label: 'Driving',
+      short: 'Like pressing the gas past a click-point that launches the car forward.',
+    },
+    cooking: {
+      label: 'Cooking',
+      short: 'Like water staying calm until 100°C, then snapping into a full boil.',
+    },
+    gaming: {
+      label: 'Gaming',
+      short: 'Like filling an ultimate meter: once it hits threshold, it fires at full power.',
+    },
+    music: {
+      label: 'Music',
+      short: 'Like plucking a guitar string hard enough to send one crisp wave down the neck.',
+    },
   },
-  gaming: {
-    key: 'gaming',
-    label: 'Gaming',
-    anchor: 'Burst DPS on a boss bar',
-    headline: 'A derivative is instant burst DPS, not end-of-match damage.',
-    explanation:
-      'Total damage is the whole curve. The derivative measures the exact steepness of the boss health bar dropping during your 2-second combo window.',
-  },
-  sports: {
-    key: 'sports',
-    label: 'Sports',
-    anchor: 'A sprinter exploding off the blocks',
-    headline: 'A derivative is radar-gun speed at the 20-meter mark.',
-    explanation:
-      'A stopwatch gives your average pace for the 100m dash. The derivative is a laser clock capturing your exact velocity at a single stride.',
+  cs: {
+    driving: {
+      label: 'Driving',
+      short: 'Like following detour signs inward, then retracing every turn back home.',
+    },
+    cooking: {
+      label: 'Cooking',
+      short: 'Like stacking bowls while prepping, then lifting them off from the top down.',
+    },
+    gaming: {
+      label: 'Gaming',
+      short: 'Like opening nested treasure chests until you find the key, then unlocking back out.',
+    },
+    music: {
+      label: 'Music',
+      short: 'Like a melody repeating one step lower until it lands on the root note.',
+    },
   },
 };
 
-interface MindMapBranch {
-  id: string;
-  label: string;
-  summary: string;
-  detail: string;
-  color: string;
-}
-
-const MIND_MAP_BRANCHES: MindMapBranch[] = [
-  {
-    id: 'rate',
-    label: 'Instant Rate',
-    summary: 'How fast a value shifts at one exact moment.',
-    detail: 'Replaces rough averages over big intervals with exact local motion.',
-    color: '#2DD4BF',
-  },
-  {
-    id: 'tangent',
-    label: 'Tangent Slope',
-    summary: 'The straight line kissing the curve at one point.',
-    detail: 'Steeper tilt means faster change; a flat horizontal line means slope = 0.',
-    color: '#38BDF8',
-  },
-  {
-    id: 'limit',
-    label: 'Zooming In',
-    summary: 'Shrink the gap Δx until curved lines look straight.',
-    detail: 'Zoom far enough into any smooth curve and its slope becomes crystal clear.',
-    color: '#F59E0B',
-  },
-  {
-    id: 'power',
-    label: 'Finding Peaks',
-    summary: 'Spot maximums, minimums, and turning points.',
-    detail: 'Wherever growth pauses to turn around, f′(x) crosses straight through zero.',
-    color: '#34D399',
-  },
-];
-
-interface LivePrompt {
+interface LiveQA {
   id: string;
   question: string;
-  highlightX: number;
-  boardTag: string;
-  tutorReply: string;
+  focusProgress: number;
+  tag: string;
+  answer: string;
 }
 
-const LIVE_PROMPTS: LivePrompt[] = [
-  {
-    id: 'zero',
-    question: 'Wait—why does slope hit zero at the bottom?',
-    highlightX: 0,
-    boardTag: 'Spotlighting vertex x = 0',
-    tutorReply:
-      'Look at the teal tangent line I just pinned to the bottom of the valley. On the left, the curve falls (negative slope). On the right, it climbs (positive slope). Right at x = 0, it pauses completely flat—so f′(0) = 0.',
-  },
-  {
-    id: 'steep',
-    question: 'Show me what happens when x moves further right',
-    highlightX: 2.3,
-    boardTag: 'Spotlighting steep climb at x = 2.3',
-    tutorReply:
-      'Watch the slope triangle stretch vertically as I slide x out to 2.3. Because f(x) grows quadratically, each extra step right increases height much faster—jumping the slope up to +1.15.',
-  },
-  {
-    id: 'physics',
-    question: 'Connect this curve to velocity in physics',
-    highlightX: -1.8,
-    boardTag: 'Mapping curve height → position, slope → velocity',
-    tutorReply:
-      'Picture the curve as an elevator’s height over time. Here at x = -1.8, the downward tilt (-0.90) tells you the elevator is descending. The steeper the tilt, the faster it moves.',
-  },
-];
+const LIVE_QA: Record<SubjectKey, LiveQA[]> = {
+  calculus: [
+    {
+      id: 'zero',
+      question: 'Why does the slope hit zero at the bottom?',
+      focusProgress: 0.5,
+      tag: 'Pinning tangent at x = 0',
+      answer:
+        'Right at the valley, the curve stops falling and hasn’t started climbing yet. For one frozen moment the tangent lies completely flat, so its slope is 0.',
+    },
+    {
+      id: 'steep',
+      question: 'What happens as x moves further right?',
+      focusProgress: 0.88,
+      tag: 'Highlighting steep climb at x = +2.1',
+      answer:
+        'Watch the amber rise-over-run triangle stretch taller. Because x is squared, each step right lifts the curve faster than the one before.',
+    },
+  ],
+  biology: [
+    {
+      id: 'thresh',
+      question: 'Why doesn’t a tiny signal fire the neuron?',
+      focusProgress: 0.28,
+      tag: 'Spotlighting −55 mV threshold',
+      answer:
+        'Sodium gates stay shut until voltage crosses −55 mV. Below that line, nothing fires. Cross it, and the whole spike fires at full strength every time.',
+    },
+    {
+      id: 'reset',
+      question: 'How does the cell reset so fast?',
+      focusProgress: 0.62,
+      tag: 'Spotlighting K⁺ repolarization gate',
+      answer:
+        'Right at +30 mV, sodium gates snap shut and potassium gates swing open, letting positive charge rush back out so the neuron drops back to rest.',
+    },
+  ],
+  cs: [
+    {
+      id: 'base',
+      question: 'What happens if I forget the base case?',
+      focusProgress: 0.52,
+      tag: 'Spotlighting base case n === 1',
+      answer:
+        'Without n === 1 returning 1, each call keeps stacking a new frame forever until memory runs out—that’s a stack overflow.',
+    },
+    {
+      id: 'unwind',
+      question: 'Why do the numbers multiply on the way back up?',
+      focusProgress: 0.88,
+      tag: 'Tracing return values unwinding',
+      answer:
+        'Each waiting frame holds its own n until the call below hands back a result. Once 1 returns, every frame finishes in reverse order: 2, then 6, then 24.',
+    },
+  ],
+};
 
-const SCENE_META = [
+const SUBJECT_META: Record<
+  SubjectKey,
   {
-    id: 1,
-    shortTitle: 'Spatial Map',
-    strategy: 'Mind Map',
+    tab: string;
+    doc: string;
+    prompt: string;
+    caption: string;
+  }
+> = {
+  calculus: {
+    tab: 'Calculus',
+    doc: '@Calc_Week3.pdf',
+    prompt: 'Why is a derivative just instant slope?',
     caption:
-      'Start with the whole system first: every derivative connects four simple ideas—click any branch to inspect it.',
+      'Watch the teal tangent line glide along the curve. Steep climbs give positive slopes, valleys flatten to zero, and drops turn negative.',
+  },
+  biology: {
+    tab: 'Biology',
+    doc: '@Neuro_Slides.pdf',
+    prompt: 'How does a neuron fire a signal?',
+    caption:
+      'Once membrane voltage crosses −55 mV, sodium gates snap open and voltage spikes to +30 mV before potassium gates reset the cell.',
+  },
+  cs: {
+    tab: 'Computer Science',
+    doc: '@Algorithms_Ch4.pdf',
+    prompt: 'How does recursion actually unwind?',
+    caption:
+      'Each recursive call stacks a smaller problem until it hits the base case at 1, then multiplies its way cleanly back to the top.',
+  },
+};
+
+/* --- Calculus geometry helpers --- */
+const mapCalcX = (x: number) => 260 + x * 76;
+const mapCalcY = (y: number) => 192 - y * 68;
+const calcFn = (x: number) => 0.25 * x * x - 0.14;
+const calcDeriv = (x: number) => 0.5 * x;
+
+const PARABOLA_PATH = (() => {
+  const pts: string[] = [];
+  for (let i = -28; i <= 28; i++) {
+    const x = i / 10;
+    pts.push(`${i === -28 ? 'M' : 'L'} ${mapCalcX(x).toFixed(1)} ${mapCalcY(calcFn(x)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+})();
+
+/* --- Biology Action Potential curve (progress t in [0, 1] -> mV in [-85, +40]) --- */
+function neuronVoltage(t: number): number {
+  if (t < 0.22) {
+    // Gentle rise toward threshold
+    return -70 + (t / 0.22) * 15;
+  }
+  if (t < 0.42) {
+    // Rapid Na+ depolarization spike to +30 mV
+    const u = (t - 0.22) / 0.2;
+    const smooth = u * u * (3 - 2 * u);
+    return -55 + smooth * 85;
+  }
+  if (t < 0.68) {
+    // Rapid K+ repolarization down to -80 mV overshoot
+    const u = (t - 0.42) / 0.26;
+    const smooth = u * u * (3 - 2 * u);
+    return 30 - smooth * 110;
+  }
+  // Return smoothly from -80 mV to -70 mV resting
+  const u = (t - 0.68) / 0.32;
+  const smooth = u * u * (3 - 2 * u);
+  return -80 + smooth * 10;
+}
+
+const mapBioX = (t: number) => 42 + t * 436;
+const mapBioY = (mv: number) => 198 - ((mv + 90) / 135) * 168;
+
+const ACTION_POTENTIAL_PATH = (() => {
+  const pts: string[] = [];
+  for (let i = 0; i <= 80; i++) {
+    const t = i / 80;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${mapBioX(t).toFixed(1)} ${mapBioY(neuronVoltage(t)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+})();
+
+/* --- CS Recursion Call Stack steps (0..7) --- */
+interface StackStep {
+  phase: string;
+  frames: Array<{ call: string; state: 'waiting' | 'base' | 'returned'; output?: string }>;
+  note: string;
+}
+
+const RECURSION_STEPS: StackStep[] = [
+  {
+    phase: 'Push frame 1',
+    frames: [{ call: 'factorial(4)', state: 'waiting', output: '4 × factorial(3)' }],
+    note: 'Calls factorial(3) and pauses on the stack.',
   },
   {
-    id: 2,
-    shortTitle: 'Interactive Slope',
-    strategy: 'Simulation',
-    caption:
-      'Drag x along the curve to see the tangent line tilt in real time—steep climbs give big positive slopes, valleys flatten to zero.',
+    phase: 'Push frame 2',
+    frames: [
+      { call: 'factorial(4)', state: 'waiting', output: '4 × ?' },
+      { call: 'factorial(3)', state: 'waiting', output: '3 × factorial(2)' },
+    ],
+    note: 'Pushes another frame waiting on factorial(2).',
   },
   {
-    id: 3,
-    shortTitle: 'Trap vs. Reality',
-    strategy: 'Contrast + Own Link',
-    caption:
-      'Forget memorizing rules blind. Use Own Link to connect derivatives to a world you already know intuitively.',
+    phase: 'Push frame 3',
+    frames: [
+      { call: 'factorial(4)', state: 'waiting', output: '4 × ?' },
+      { call: 'factorial(3)', state: 'waiting', output: '3 × ?' },
+      { call: 'factorial(2)', state: 'waiting', output: '2 × factorial(1)' },
+    ],
+    note: 'One step away from the bottom.',
   },
   {
-    id: 4,
-    shortTitle: 'Recall Check',
-    strategy: 'Active Recall',
-    caption:
-      'Every few scenes, Lucid checks your memory gently—no failure, only visual feedback that locks the idea in.',
+    phase: 'Base case reached',
+    frames: [
+      { call: 'factorial(4)', state: 'waiting', output: '4 × ?' },
+      { call: 'factorial(3)', state: 'waiting', output: '3 × ?' },
+      { call: 'factorial(2)', state: 'waiting', output: '2 × ?' },
+      { call: 'factorial(1)', state: 'base', output: 'returns 1' },
+    ],
+    note: 'Base case stops the chain and hands back 1.',
+  },
+  {
+    phase: 'Unwind → 2',
+    frames: [
+      { call: 'factorial(4)', state: 'waiting', output: '4 × ?' },
+      { call: 'factorial(3)', state: 'waiting', output: '3 × ?' },
+      { call: 'factorial(2)', state: 'returned', output: '2 × 1 = 2' },
+    ],
+    note: 'factorial(2) gets 1, multiplies, and returns 2.',
+  },
+  {
+    phase: 'Unwind → 6',
+    frames: [
+      { call: 'factorial(4)', state: 'waiting', output: '4 × ?' },
+      { call: 'factorial(3)', state: 'returned', output: '3 × 2 = 6' },
+    ],
+    note: 'factorial(3) gets 2, multiplies, and returns 6.',
+  },
+  {
+    phase: 'Complete → 24',
+    frames: [{ call: 'factorial(4)', state: 'returned', output: '4 × 6 = 24' }],
+    note: 'Stack clears cleanly with the final answer: 24.',
   },
 ];
 
@@ -181,7 +303,6 @@ const RecallMask: React.FC<RecallMaskProps> = ({ text, masked, revealed, onRevea
   if (!masked || revealed) {
     return <span>{text}</span>;
   }
-
   return (
     <span
       role="button"
@@ -198,7 +319,7 @@ const RecallMask: React.FC<RecallMaskProps> = ({ text, masked, revealed, onRevea
           onReveal();
         }
       }}
-      title="Tap to check your recall"
+      title="Tap to reveal"
     >
       <span className="vts-recall-mask__blur" aria-hidden="true">
         {text}
@@ -211,172 +332,395 @@ const RecallMask: React.FC<RecallMaskProps> = ({ text, masked, revealed, onRevea
   );
 };
 
-// Map mathematical coordinates x in [-3, 3], y in [-0.6, 2.4] to SVG viewBox 520 x 240
-const mapX = (x: number) => 260 + x * 72;
-const mapY = (y: number) => 195 - y * 68;
-const curveFn = (x: number) => 0.25 * x * x - 0.15;
-const derivFn = (x: number) => 0.5 * x;
-
-function buildParabolaPath(): string {
-  const pts: string[] = [];
-  for (let i = -30; i <= 30; i++) {
-    const x = i / 10;
-    const y = curveFn(x);
-    pts.push(`${i === -30 ? 'M' : 'L'} ${mapX(x).toFixed(1)} ${mapY(y).toFixed(1)}`);
-  }
-  return pts.join(' ');
-}
-
-const PARABOLA_PATH = buildParabolaPath();
-
 export const VisualTutorShowcase: React.FC = () => {
+  const [subject, setSubject] = useState<SubjectKey>('calculus');
   const [mode, setMode] = useState<StudioMode>('visual');
-  const [activeScene, setActiveScene] = useState<number>(2); // Open on Interactive Slope Lab for immediate wow!
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [showCaptions, setShowCaptions] = useState<boolean>(true);
+  const [isPlaying, setIsPlaying] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return true;
+  });
+  const [progress, setProgress] = useState<number>(0.72);
   const [reverseReview, setReverseReview] = useState<boolean>(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [analogy, setAnalogy] = useState<AnalogyKey>('driving');
-  const [showOwnLinkPopover, setShowOwnLinkPopover] = useState<boolean>(false);
+  const [showOwnLink, setShowOwnLink] = useState<boolean>(false);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [activeLiveId, setActiveLiveId] = useState<string>('zero');
 
-  // Scene 1 state
-  const [activeBranchId, setActiveBranchId] = useState<string>('tangent');
+  const rafRef = useRef<number | null>(null);
+  const lastTsRef = useRef<number>(0);
 
-  // Scene 2 interactive tangent state
-  const [sliderX, setSliderX] = useState<number>(1.5);
-
-  // Scene 4 recall quiz state
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-
-  // Live voice classroom state
-  const [activePromptId, setActivePromptId] = useState<string>('zero');
-
-  // Gentle auto-advance only when user explicitly clicks Play
+  // Smooth live loop when playing in Visual mode
   useEffect(() => {
-    if (!isPlaying || mode !== 'visual') return;
-    const timer = window.setInterval(() => {
-      setActiveScene((prev) => (prev >= 4 ? 1 : prev + 1));
-    }, 5500);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, mode]);
+    if (!isPlaying || mode !== 'visual') {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      lastTsRef.current = 0;
+      return;
+    }
 
-  const toggleReverseReview = () => {
-    setIsPlaying(false);
-    setShowOwnLinkPopover(false);
-    setReverseReview((prev) => {
-      if (!prev) {
-        setRevealedKeys({});
-        if (activeScene === 4) setActiveScene(1);
+    const cycleMs = subject === 'cs' ? 9200 : 7600;
+    const tick = (ts: number) => {
+      if (!lastTsRef.current) lastTsRef.current = ts;
+      const dt = Math.min(80, ts - lastTsRef.current);
+      lastTsRef.current = ts;
+      setProgress((prev) => (prev + dt / cycleMs) % 1);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [isPlaying, mode, subject]);
+
+  // Clean up speech synthesis on unmount or topic change
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
-      return !prev;
-    });
+    };
+  }, []);
+
+  const stopVoice = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const handleToggleVoice = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (isSpeaking) {
+      stopVoice();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const text =
+      mode === 'live'
+        ? currentLiveQA.answer
+        : `${SUBJECT_META[subject].caption} ${SUBJECT_ANALOGIES[subject][analogy].short}`;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.02;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    setIsPlaying(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleSwitchSubject = (next: SubjectKey) => {
+    stopVoice();
+    setSubject(next);
+    setActiveLiveId(LIVE_QA[next][0].id);
+    setRevealedKeys({});
+    setProgress(next === 'calculus' ? 0.72 : next === 'biology' ? 0.36 : 0.48);
   };
 
   const revealItem = (key: string) => {
     setRevealedKeys((prev) => ({ ...prev, [key]: true }));
   };
 
-  const currentMeta = SCENE_META[activeScene - 1];
-  const currentAnalogy = ANALOGIES[analogy];
-  const activeBranch =
-    MIND_MAP_BRANCHES.find((b) => b.id === activeBranchId) || MIND_MAP_BRANCHES[0];
+  const livePrompts = LIVE_QA[subject];
+  const currentLiveQA = livePrompts.find((q) => q.id === activeLiveId) || livePrompts[0];
+  const effectiveProgress = mode === 'live' ? currentLiveQA.focusProgress : progress;
 
-  // Tangent geometry for Scene 2 and Live Voice board
-  const activeX =
-    mode === 'live'
-      ? (LIVE_PROMPTS.find((p) => p.id === activePromptId)?.highlightX ?? 0)
-      : sliderX;
-  const activeY = curveFn(activeX);
-  const slope = derivFn(activeX);
+  // Derived Calculus values
+  const calcX = -2.4 + effectiveProgress * 4.8;
+  const calcY = calcFn(calcX);
+  const slope = calcDeriv(calcX);
   const formattedSlope =
-    Math.abs(slope) < 0.005 ? '0.00' : `${slope > 0 ? '+' : ''}${slope.toFixed(2)}`;
+    Math.abs(slope) < 0.04 ? '0.00' : `${slope > 0 ? '+' : ''}${slope.toFixed(2)}`;
+  const tanSpan = 1.15;
+  const tanX1 = calcX - tanSpan;
+  const tanY1 = calcY - slope * tanSpan;
+  const tanX2 = calcX + tanSpan;
+  const tanY2 = calcY + slope * tanSpan;
 
-  const tanSpan = 1.25;
-  const tanX1 = activeX - tanSpan;
-  const tanY1 = activeY - slope * tanSpan;
-  const tanX2 = activeX + tanSpan;
-  const tanY2 = activeY + slope * tanSpan;
+  // Derived Biology values
+  const mv = neuronVoltage(effectiveProgress);
+  const naOpen = effectiveProgress >= 0.22 && effectiveProgress < 0.44;
+  const kOpen = effectiveProgress >= 0.42 && effectiveProgress < 0.74;
+  const bioStage =
+    effectiveProgress < 0.22
+      ? 'Resting potential'
+      : effectiveProgress < 0.42
+        ? 'Depolarizing (Na⁺ rushing in)'
+        : effectiveProgress < 0.68
+          ? 'Repolarizing (K⁺ flowing out)'
+          : 'Recovering to rest';
 
-  const slopeDescription =
-    Math.abs(slope) < 0.08
-      ? 'Momentarily flat — turning point'
-      : slope > 0.75
-        ? 'Climbing rapidly (steep positive rate)'
-        : slope > 0
-          ? 'Climbing gently (positive rate)'
-          : slope < -0.75
-            ? 'Falling rapidly (steep negative rate)'
-            : 'Falling gently (negative rate)';
+  // Derived CS Recursion values
+  const csStepIdx = Math.min(
+    RECURSION_STEPS.length - 1,
+    Math.floor(effectiveProgress * RECURSION_STEPS.length),
+  );
+  const csStep = RECURSION_STEPS[csStepIdx];
 
-  const activeLivePrompt =
-    LIVE_PROMPTS.find((p) => p.id === activePromptId) || LIVE_PROMPTS[0];
+  // Kinetic caption word highlight
+  const captionWords = SUBJECT_META[subject].caption.split(' ');
+  const activeWordIdx = Math.min(
+    captionWords.length - 1,
+    Math.floor(effectiveProgress * captionWords.length),
+  );
 
-  const recallOptions = [
-    'Negative — the curve is still falling',
-    'Zero — the tangent line is momentarily flat',
-    'Undefined — curves cannot have a slope at a valley',
-  ];
-  const correctRecallIdx = 1;
+  const renderVisualBoard = () => {
+    if (subject === 'calculus') {
+      return (
+        <svg
+          viewBox="0 0 520 236"
+          className="vts-sim__svg"
+          role="img"
+          aria-label="Live derivative curve with moving tangent line"
+        >
+          <line x1="28" y1={mapCalcY(0)} x2="492" y2={mapCalcY(0)} stroke="rgba(148,163,184,0.2)" strokeWidth="1" />
+          <line x1={mapCalcX(0)} y1="16" x2={mapCalcX(0)} y2="220" stroke="rgba(148,163,184,0.2)" strokeWidth="1" />
+          <text x="484" y={mapCalcY(0) - 8} fill="#64748B" fontSize="11" fontFamily="JetBrains Mono, monospace" textAnchor="end">
+            x
+          </text>
+          <text x={mapCalcX(0) + 10} y="28" fill="#64748B" fontSize="11" fontFamily="JetBrains Mono, monospace">
+            f(x) = 0.25x²
+          </text>
+
+          {/* Rise / run slope helper */}
+          <line
+            x1={mapCalcX(calcX)}
+            y1={mapCalcY(calcY)}
+            x2={mapCalcX(calcX + 0.8)}
+            y2={mapCalcY(calcY)}
+            stroke="#F59E0B"
+            strokeWidth="1.5"
+            strokeDasharray="4 3"
+            opacity="0.75"
+          />
+          <line
+            x1={mapCalcX(calcX + 0.8)}
+            y1={mapCalcY(calcY)}
+            x2={mapCalcX(calcX + 0.8)}
+            y2={mapCalcY(calcY + slope * 0.8)}
+            stroke="#F59E0B"
+            strokeWidth="1.5"
+            strokeDasharray="4 3"
+            opacity="0.75"
+          />
+
+          <path d={PARABOLA_PATH} fill="none" stroke="#38BDF8" strokeWidth="2.8" strokeLinecap="round" />
+
+          <line
+            x1={mapCalcX(tanX1)}
+            y1={mapCalcY(tanY1)}
+            x2={mapCalcX(tanX2)}
+            y2={mapCalcY(tanY2)}
+            stroke="#2DD4BF"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+
+          <circle cx={mapCalcX(calcX)} cy={mapCalcY(calcY)} r="12" fill="rgba(45, 212, 191, 0.2)" />
+          <circle cx={mapCalcX(calcX)} cy={mapCalcY(calcY)} r="5.5" fill="#2DD4BF" stroke="#0D1320" strokeWidth="2" />
+          <text
+            x={
+              calcX < -0.5
+                ? mapCalcX(calcX) + 56
+                : calcX > 0.5
+                  ? mapCalcX(calcX) - 56
+                  : mapCalcX(calcX)
+            }
+            y={Math.max(28, mapCalcY(calcY) - 22)}
+            fill="#F8FAFC"
+            fontSize="12"
+            fontWeight="600"
+            fontFamily="JetBrains Mono, monospace"
+            textAnchor="middle"
+          >
+            {reverseReview && !revealedKeys['calc-slope'] ? 'slope = ?' : `f′(${calcX.toFixed(1)}) = ${formattedSlope}`}
+          </text>
+        </svg>
+      );
+    }
+
+    if (subject === 'biology') {
+      const cx = mapBioX(effectiveProgress);
+      const cy = mapBioY(mv);
+      return (
+        <svg
+          viewBox="0 0 520 236"
+          className="vts-sim__svg"
+          role="img"
+          aria-label="Live neuron action potential voltage wave"
+        >
+          {/* Threshold dashed line at -55 mV */}
+          <line
+            x1="42"
+            y1={mapBioY(-55)}
+            x2="482"
+            y2={mapBioY(-55)}
+            stroke="#F59E0B"
+            strokeWidth="1.2"
+            strokeDasharray="5 4"
+            opacity="0.65"
+          />
+          <text
+            x="480"
+            y={mapBioY(-55) - 6}
+            fill="#FBBF24"
+            fontSize="10.5"
+            fontFamily="JetBrains Mono, monospace"
+            textAnchor="end"
+          >
+            {reverseReview && !revealedKeys['bio-thresh'] ? 'Threshold (?)' : 'Threshold −55 mV'}
+          </text>
+
+          {/* Resting baseline -70 mV */}
+          <line
+            x1="42"
+            y1={mapBioY(-70)}
+            x2="482"
+            y2={mapBioY(-70)}
+            stroke="rgba(148,163,184,0.22)"
+            strokeWidth="1"
+          />
+          <text x="46" y={mapBioY(-70) + 14} fill="#64748B" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
+            −70 mV rest
+          </text>
+
+          {/* Peak guide +30 mV */}
+          <text x="46" y={mapBioY(30) + 4} fill="#64748B" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
+            +30 mV peak
+          </text>
+
+          <path d={ACTION_POTENTIAL_PATH} fill="none" stroke="#38BDF8" strokeWidth="2.8" strokeLinecap="round" />
+
+          <circle cx={cx} cy={cy} r="13" fill={naOpen ? 'rgba(45, 212, 191, 0.25)' : 'rgba(56, 189, 248, 0.22)'} />
+          <circle cx={cx} cy={cy} r="5.5" fill={naOpen ? '#2DD4BF' : '#38BDF8'} stroke="#0D1320" strokeWidth="2" />
+          <text
+            x={Math.min(425, Math.max(95, cx))}
+            y={Math.max(26, cy - 18)}
+            fill="#F8FAFC"
+            fontSize="12"
+            fontWeight="600"
+            fontFamily="JetBrains Mono, monospace"
+            textAnchor="middle"
+          >
+            {Math.round(mv)} mV
+          </text>
+        </svg>
+      );
+    }
+
+    // Computer Science: Live Call Stack
+    return (
+      <div className="vts-stack-board">
+        <div className="vts-stack-head">
+          <span className="vts-stack-phase">{csStep.phase}</span>
+          <span className="vts-stack-depth">{csStep.frames.length} frame{csStep.frames.length === 1 ? '' : 's'} on stack</span>
+        </div>
+
+        <div className="vts-stack-frames">
+          <AnimatePresence initial={false}>
+            {[...csStep.frames].reverse().map((frame) => (
+              <motion.div
+                key={frame.call}
+                layout
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.22 }}
+                className={`vts-stack-frame ${frame.state}`}
+              >
+                <span className="vts-stack-call">{frame.call}</span>
+                <span className="vts-stack-out">
+                  {frame.state === 'base' ? (
+                    <RecallMask
+                      text={frame.output || 'returns 1'}
+                      masked={reverseReview}
+                      revealed={Boolean(revealedKeys['cs-base'])}
+                      onReveal={() => revealItem('cs-base')}
+                    />
+                  ) : (
+                    frame.output
+                  )}
+                </span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        <p className="vts-stack-note">{csStep.note}</p>
+      </div>
+    );
+  };
 
   return (
     <div className="vts-shell" id="visual-studio-preview">
-      {/* Top Prompt & Studio Mode Chrome */}
+      {/* Top Subject Tabs & Studio/Voice Toggle */}
       <div className="vts-chrome">
-        <div className="vts-chrome__left">
-          <div className="vts-traffic" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="vts-prompt-pill">
-            <span className="vts-prompt-doc">
-              <FileText size={12} />
-              <span>@Lecture_04_Calculus.pdf</span>
-            </span>
-            <span className="vts-prompt-text">Explain derivatives visually and intuitively</span>
-          </div>
+        <div className="vts-subject-tabs" role="tablist" aria-label="Choose a live visual lesson">
+          {(['calculus', 'biology', 'cs'] as SubjectKey[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={subject === key}
+              className={`vts-subject-btn ${subject === key ? 'active' : ''}`}
+              onClick={() => handleSwitchSubject(key)}
+            >
+              {SUBJECT_META[key].tab}
+            </button>
+          ))}
         </div>
 
-        <div className="vts-mode-switch" role="tablist" aria-label="Lucid workspace mode">
-          <button
-            type="button"
-            role="tab"
-            id="demo-mode-visual"
-            aria-selected={mode === 'visual'}
-            className={`vts-mode-btn ${mode === 'visual' ? 'active' : ''}`}
-            onClick={() => setMode('visual')}
-          >
-            <Sparkles size={13} />
-            <span>Visual Studio</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="demo-mode-live"
-            aria-selected={mode === 'live'}
-            className={`vts-mode-btn ${mode === 'live' ? 'active' : ''}`}
-            onClick={() => {
-              setIsPlaying(false);
-              setMode('live');
-            }}
-          >
-            <Mic size={13} />
-            <span>Live Voice</span>
-          </button>
+        <div className="vts-chrome__right">
+          <span className="vts-doc-chip">
+            <FileText size={12} />
+            <span>{SUBJECT_META[subject].doc}</span>
+          </span>
+
+          <div className="vts-mode-switch" role="tablist" aria-label="Studio mode">
+            <button
+              type="button"
+              role="tab"
+              id="demo-mode-visual"
+              aria-selected={mode === 'visual'}
+              className={`vts-mode-btn ${mode === 'visual' ? 'active' : ''}`}
+              onClick={() => {
+                stopVoice();
+                setMode('visual');
+              }}
+            >
+              <Sparkles size={13} />
+              <span>Visual</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="demo-mode-live"
+              aria-selected={mode === 'live'}
+              className={`vts-mode-btn ${mode === 'live' ? 'active' : ''}`}
+              onClick={() => {
+                stopVoice();
+                setIsPlaying(false);
+                setMode('live');
+              }}
+            >
+              <Mic size={13} />
+              <span>Ask Live</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main Cinema Stage */}
+      {/* Main Stage */}
       <div className="vts-stage">
         {mode === 'visual' ? (
           <>
-            {/* Stage HUD Bar (Mirrors verity VisualTutorStage topbar) */}
+            {/* Minimal HUD */}
             <div className="vts-hud">
-              <div className="vts-crumb">
-                <span className="vts-crumb__dot" />
-                <span className="vts-crumb__strategy">{currentMeta.strategy}</span>
-                <span className="vts-crumb__sep">/</span>
-                <span className="vts-crumb__title">{currentMeta.shortTitle}</span>
+              <div className="vts-prompt-line">
+                <span className="vts-live-dot" aria-hidden="true" />
+                <span>“{SUBJECT_META[subject].prompt}”</span>
               </div>
 
               <div className="vts-hud__tools">
@@ -384,44 +728,35 @@ export const VisualTutorShowcase: React.FC = () => {
                   <button
                     type="button"
                     id="demo-own-link-btn"
-                    className={`vts-tool-btn ${showOwnLinkPopover ? 'active' : ''}`}
-                    onClick={() => {
-                      setIsPlaying(false);
-                      setShowOwnLinkPopover((v) => !v);
-                    }}
+                    className={`vts-tool-btn ${showOwnLink ? 'active' : ''}`}
+                    onClick={() => setShowOwnLink((v) => !v)}
                   >
                     <Link2 size={13} />
-                    <span>Own Link: {currentAnalogy.label}</span>
+                    <span>Analogy: {SUBJECT_ANALOGIES[subject][analogy].label}</span>
                   </button>
 
                   <AnimatePresence>
-                    {showOwnLinkPopover && (
+                    {showOwnLink && (
                       <motion.div
-                        initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                        transition={{ duration: 0.16 }}
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.15 }}
                         className="vts-ownlink-popover"
                       >
-                        <div className="vts-ownlink-popover__title">
-                          Reframe with something you know
-                        </div>
-                        <p className="vts-ownlink-popover__sub">
-                          Lucid adapts the lesson analogy in seconds without restarting.
-                        </p>
+                        <div className="vts-ownlink-popover__title">Connect to what you know</div>
                         <div className="vts-ownlink-chips">
-                          {(Object.keys(ANALOGIES) as AnalogyKey[]).map((key) => (
+                          {(['driving', 'cooking', 'gaming', 'music'] as AnalogyKey[]).map((key) => (
                             <button
                               key={key}
                               type="button"
                               className={`vts-ownlink-chip ${analogy === key ? 'selected' : ''}`}
                               onClick={() => {
                                 setAnalogy(key);
-                                setShowOwnLinkPopover(false);
-                                setActiveScene(3);
+                                setShowOwnLink(false);
                               }}
                             >
-                              {ANALOGIES[key].label}
+                              {SUBJECT_ANALOGIES[subject][key].label}
                             </button>
                           ))}
                         </div>
@@ -434,7 +769,13 @@ export const VisualTutorShowcase: React.FC = () => {
                   type="button"
                   id="demo-reverse-review-btn"
                   className={`vts-tool-btn ${reverseReview ? 'review-active' : ''}`}
-                  onClick={toggleReverseReview}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setReverseReview((prev) => {
+                      if (!prev) setRevealedKeys({});
+                      return !prev;
+                    });
+                  }}
                 >
                   <RotateCcw size={13} />
                   <span>{reverseReview ? 'Exit Review' : 'Reverse Review'}</span>
@@ -442,12 +783,13 @@ export const VisualTutorShowcase: React.FC = () => {
 
                 <button
                   type="button"
-                  className={`vts-tool-btn icon-only ${!showCaptions ? 'muted' : ''}`}
-                  onClick={() => setShowCaptions((v) => !v)}
-                  aria-label={showCaptions ? 'Hide captions' : 'Show captions'}
-                  title={showCaptions ? 'Hide captions' : 'Show captions'}
+                  id="demo-listen-btn"
+                  className={`vts-tool-btn ${isSpeaking ? 'active' : ''}`}
+                  onClick={handleToggleVoice}
+                  title="Hear tutor narration"
                 >
-                  <Subtitles size={14} />
+                  {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  <span>{isSpeaking ? 'Mute' : 'Listen'}</span>
                 </button>
               </div>
             </div>
@@ -456,609 +798,167 @@ export const VisualTutorShowcase: React.FC = () => {
               <div className="vts-review-banner" role="status">
                 <RotateCcw size={13} />
                 <span>
-                  <strong>Reverse Review Active:</strong> Key terms are masked. Click any{' '}
-                  <em>Recall</em> pill to test your memory.
+                  <strong>Reverse Review:</strong> Key answers are blurred. Tap any <em>Recall</em>{' '}
+                  pill to check your memory.
                 </span>
               </div>
             )}
 
-            {/* Scene Canvas */}
+            {/* Main Interactive Visual Canvas */}
             <div className="vts-canvas">
-              <AnimatePresence mode="wait">
-                {/* SCENE 1: SPATIAL MAP */}
-                {activeScene === 1 && (
-                  <motion.div
-                    key="scene-1"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.24 }}
-                    className="vts-scene vts-mindmap"
-                  >
-                    <div className="vts-mindmap__hub">
-                      <Compass size={16} className="vts-accent-icon" />
-                      <div>
-                        <div className="vts-mindmap__hub-title">Derivative f′(x)</div>
-                        <div className="vts-mindmap__hub-sub">Instantaneous Rate of Change</div>
+              <div className="vts-sim">
+                <div className="vts-sim__plot-wrap">{renderVisualBoard()}</div>
+
+                <div className="vts-sim__controls">
+                  {/* Live readouts tailored to active subject */}
+                  {subject === 'calculus' && (
+                    <div className="vts-sim__readouts">
+                      <div className="vts-metric">
+                        <span className="vts-metric__label">Point x</span>
+                        <span className="vts-metric__value">{calcX.toFixed(1)}</span>
+                      </div>
+                      <div className="vts-metric accent">
+                        <span className="vts-metric__label">Slope f′(x)</span>
+                        <span className="vts-metric__value">
+                          <RecallMask
+                            text={formattedSlope}
+                            masked={reverseReview}
+                            revealed={Boolean(revealedKeys['calc-slope'])}
+                            onReveal={() => revealItem('calc-slope')}
+                          />
+                        </span>
                       </div>
                     </div>
+                  )}
 
-                    {/* Subtle curved SVG connector lines */}
-                    <svg
-                      className="vts-mindmap__lines"
-                      viewBox="0 0 760 44"
-                      preserveAspectRatio="none"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M 380 0 C 380 26, 95 16, 95 44"
-                        fill="none"
-                        stroke={activeBranchId === 'rate' ? '#2DD4BF' : 'rgba(148,163,184,0.28)'}
-                        strokeWidth={activeBranchId === 'rate' ? '2.2' : '1.4'}
-                      />
-                      <path
-                        d="M 380 0 C 380 26, 285 16, 285 44"
-                        fill="none"
-                        stroke={activeBranchId === 'tangent' ? '#38BDF8' : 'rgba(148,163,184,0.28)'}
-                        strokeWidth={activeBranchId === 'tangent' ? '2.2' : '1.4'}
-                      />
-                      <path
-                        d="M 380 0 C 380 26, 475 16, 475 44"
-                        fill="none"
-                        stroke={activeBranchId === 'limit' ? '#F59E0B' : 'rgba(148,163,184,0.28)'}
-                        strokeWidth={activeBranchId === 'limit' ? '2.2' : '1.4'}
-                      />
-                      <path
-                        d="M 380 0 C 380 26, 665 16, 665 44"
-                        fill="none"
-                        stroke={activeBranchId === 'power' ? '#34D399' : 'rgba(148,163,184,0.28)'}
-                        strokeWidth={activeBranchId === 'power' ? '2.2' : '1.4'}
-                      />
-                    </svg>
-
-                    <div className="vts-mindmap__grid">
-                      {MIND_MAP_BRANCHES.map((branch) => {
-                        const isSelected = branch.id === activeBranchId;
-                        return (
-                          <button
-                            key={branch.id}
-                            type="button"
-                            className={`vts-branch-card ${isSelected ? 'selected' : ''}`}
-                            onClick={() => {
-                              setIsPlaying(false);
-                              setActiveBranchId(branch.id);
-                            }}
-                          >
-                            <div className="vts-branch-card__top">
-                              <span
-                                className="vts-branch-dot"
-                                style={{ background: branch.color }}
-                              />
-                              <span className="vts-branch-label">
-                                <RecallMask
-                                  text={branch.label}
-                                  masked={reverseReview}
-                                  revealed={Boolean(revealedKeys[`mm-${branch.id}`])}
-                                  onReveal={() => revealItem(`mm-${branch.id}`)}
-                                />
-                              </span>
-                            </div>
-                            <p className="vts-branch-summary">{branch.summary}</p>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="vts-mindmap__focus-note">
-                      <span
-                        className="vts-branch-dot"
-                        style={{ background: activeBranch.color }}
-                      />
-                      <span>
-                        <strong>
+                  {subject === 'biology' && (
+                    <div className="vts-sim__readouts">
+                      <div className={`vts-metric ${naOpen ? 'accent' : ''}`}>
+                        <span className="vts-metric__label">Na⁺ Sodium Gate</span>
+                        <span className="vts-metric__value small">
                           <RecallMask
-                            text={activeBranch.label}
+                            text={naOpen ? 'OPEN' : 'Closed'}
                             masked={reverseReview}
-                            revealed={Boolean(revealedKeys[`mm-${activeBranch.id}`])}
-                            onReveal={() => revealItem(`mm-${activeBranch.id}`)}
+                            revealed={Boolean(revealedKeys['bio-thresh'])}
+                            onReveal={() => revealItem('bio-thresh')}
                           />
-                          :
-                        </strong>{' '}
-                        {activeBranch.detail}
-                      </span>
+                        </span>
+                      </div>
+                      <div className={`vts-metric ${kOpen ? 'amber' : ''}`}>
+                        <span className="vts-metric__label">K⁺ Potassium Gate</span>
+                        <span className="vts-metric__value small">{kOpen ? 'OPEN' : 'Closed'}</span>
+                      </div>
                     </div>
-                  </motion.div>
-                )}
+                  )}
 
-                {/* SCENE 2: INTERACTIVE TANGENT SIMULATION */}
-                {activeScene === 2 && (
-                  <motion.div
-                    key="scene-2"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.24 }}
-                    className="vts-scene vts-sim"
-                  >
-                    <div className="vts-sim__plot-wrap">
-                      <svg
-                        viewBox="0 0 520 240"
-                        className="vts-sim__svg"
-                        role="img"
-                        aria-label="Interactive parabola curve with live tangent slope line"
+                  {subject === 'cs' && (
+                    <div className="vts-sim__readouts">
+                      <div className="vts-metric">
+                        <span className="vts-metric__label">Step</span>
+                        <span className="vts-metric__value">
+                          {csStepIdx + 1} / {RECURSION_STEPS.length}
+                        </span>
+                      </div>
+                      <div className="vts-metric accent">
+                        <span className="vts-metric__label">Direction</span>
+                        <span className="vts-metric__value small">
+                          {csStepIdx < 3 ? 'Stacking ↓' : csStepIdx === 3 ? 'Base case' : 'Unwinding ↑'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Scrubber */}
+                  <div className="vts-slider-block">
+                    <div className="vts-slider-label-row">
+                      <label htmlFor="vts-scrubber">
+                        {subject === 'calculus'
+                          ? 'Drag x along the curve'
+                          : subject === 'biology'
+                            ? bioStage
+                            : 'Scrub through the call stack'}
+                      </label>
+                      <button
+                        type="button"
+                        className="vts-play-inline"
+                        onClick={() => setIsPlaying((v) => !v)}
+                        aria-label={isPlaying ? 'Pause animation' : 'Play animation'}
                       >
-                        {/* Minimal axes */}
-                        <line
-                          x1="28"
-                          y1={mapY(0)}
-                          x2="492"
-                          y2={mapY(0)}
-                          stroke="rgba(148,163,184,0.22)"
-                          strokeWidth="1"
-                        />
-                        <line
-                          x1={mapX(0)}
-                          y1="16"
-                          x2={mapX(0)}
-                          y2="224"
-                          stroke="rgba(148,163,184,0.22)"
-                          strokeWidth="1"
-                        />
-
-                        {/* Axis labels */}
-                        <text
-                          x="484"
-                          y={mapY(0) - 8}
-                          fill="#64748B"
-                          fontSize="11"
-                          fontFamily="JetBrains Mono, monospace"
-                          textAnchor="end"
-                        >
-                          x
-                        </text>
-                        <text
-                          x={mapX(0) + 8}
-                          y="26"
-                          fill="#64748B"
-                          fontSize="11"
-                          fontFamily="JetBrains Mono, monospace"
-                        >
-                          f(x) = 0.25x²
-                        </text>
-
-                        {/* Rise/run slope helper triangle */}
-                        <line
-                          x1={mapX(activeX)}
-                          y1={mapY(activeY)}
-                          x2={mapX(activeX + 0.85)}
-                          y2={mapY(activeY)}
-                          stroke="#F59E0B"
-                          strokeWidth="1.5"
-                          strokeDasharray="4 3"
-                          opacity="0.75"
-                        />
-                        <line
-                          x1={mapX(activeX + 0.85)}
-                          y1={mapY(activeY)}
-                          x2={mapX(activeX + 0.85)}
-                          y2={mapY(activeY + slope * 0.85)}
-                          stroke="#F59E0B"
-                          strokeWidth="1.5"
-                          strokeDasharray="4 3"
-                          opacity="0.75"
-                        />
-
-                        {/* Parabola curve */}
-                        <path
-                          d={PARABOLA_PATH}
-                          fill="none"
-                          stroke="#38BDF8"
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                        />
-
-                        {/* Live tangent line */}
-                        <line
-                          x1={mapX(tanX1)}
-                          y1={mapY(tanY1)}
-                          x2={mapX(tanX2)}
-                          y2={mapY(tanY2)}
-                          stroke="#2DD4BF"
-                          strokeWidth="2.6"
-                          strokeLinecap="round"
-                        />
-
-                        {/* Active point on curve */}
-                        <circle
-                          cx={mapX(activeX)}
-                          cy={mapY(activeY)}
-                          r="11"
-                          fill="rgba(45, 212, 191, 0.2)"
-                        />
-                        <circle
-                          cx={mapX(activeX)}
-                          cy={mapY(activeY)}
-                          r="5.5"
-                          fill="#2DD4BF"
-                          stroke="#0D1320"
-                          strokeWidth="2"
-                        />
-                      </svg>
+                        {isPlaying ? <Pause size={12} /> : <Play size={12} fill="currentColor" />}
+                        <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                      </button>
                     </div>
 
-                    <div className="vts-sim__controls">
-                      <div className="vts-sim__readouts">
-                        <div className="vts-metric">
-                          <span className="vts-metric__label">Point x</span>
-                          <span className="vts-metric__value">{activeX.toFixed(1)}</span>
-                        </div>
-                        <div className="vts-metric accent">
-                          <span className="vts-metric__label">Slope f′(x)</span>
-                          <span className="vts-metric__value">
-                            <RecallMask
-                              text={formattedSlope}
-                              masked={reverseReview}
-                              revealed={Boolean(revealedKeys['sim-slope'])}
-                              onReveal={() => revealItem('sim-slope')}
-                            />
-                          </span>
-                        </div>
-                      </div>
+                    <input
+                      id="vts-scrubber"
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={progress}
+                      onChange={(e) => {
+                        setIsPlaying(false);
+                        setProgress(parseFloat(e.target.value));
+                      }}
+                      className="vts-range"
+                    />
+                  </div>
 
-                      <div className="vts-sim__status">{slopeDescription}</div>
-
-                      <div className="vts-slider-block">
-                        <div className="vts-slider-label-row">
-                          <label htmlFor="tangent-x-slider">Drag x along the curve</label>
-                          <span className="vts-slider-hint">Live tangent</span>
-                        </div>
-                        <input
-                          id="tangent-x-slider"
-                          type="range"
-                          min={-2.6}
-                          max={2.6}
-                          step={0.1}
-                          value={sliderX}
-                          onChange={(e) => {
-                            setIsPlaying(false);
-                            setSliderX(parseFloat(e.target.value));
-                          }}
-                          className="vts-range"
-                        />
-                        <div className="vts-preset-row">
+                  {/* Live Own Link Analogy Card */}
+                  <div className="vts-analogy-card">
+                    <div className="vts-analogy-card__top">
+                      <span className="vts-analogy-tag">
+                        <Link2 size={12} />
+                        <span>Own Link · {SUBJECT_ANALOGIES[subject][analogy].label}</span>
+                      </span>
+                      <div className="vts-analogy-dots">
+                        {(['driving', 'cooking', 'gaming', 'music'] as AnalogyKey[]).map((key) => (
                           <button
+                            key={key}
                             type="button"
-                            className={`vts-preset-chip ${Math.abs(sliderX + 2.2) < 0.15 ? 'active' : ''}`}
-                            onClick={() => {
-                              setIsPlaying(false);
-                              setSliderX(-2.2);
-                            }}
+                            className={`vts-mini-pill ${analogy === key ? 'active' : ''}`}
+                            onClick={() => setAnalogy(key)}
                           >
-                            Falling (-2.2)
+                            {SUBJECT_ANALOGIES[subject][key].label}
                           </button>
-                          <button
-                            type="button"
-                            className={`vts-preset-chip ${Math.abs(sliderX) < 0.05 ? 'active' : ''}`}
-                            onClick={() => {
-                              setIsPlaying(false);
-                              setSliderX(0);
-                            }}
-                          >
-                            Valley (0)
-                          </button>
-                          <button
-                            type="button"
-                            className={`vts-preset-chip ${Math.abs(sliderX - 2.2) < 0.15 ? 'active' : ''}`}
-                            onClick={() => {
-                              setIsPlaying(false);
-                              setSliderX(2.2);
-                            }}
-                          >
-                            Steep (+2.2)
-                          </button>
-                        </div>
+                        ))}
                       </div>
                     </div>
-                  </motion.div>
-                )}
-
-                {/* SCENE 3: COMPARISON + OWN LINK ANALOGY */}
-                {activeScene === 3 && (
-                  <motion.div
-                    key="scene-3"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.24 }}
-                    className="vts-scene vts-compare"
-                  >
-                    <div className="vts-compare__grid">
-                      <div className="vts-compare__panel trap">
-                        <span className="vts-compare__kicker warning">Common Trap</span>
-                        <h4>Treating calculus as symbol memorization</h4>
-                        <ul>
-                          <li>Memorizing “bring the exponent down” without knowing why</li>
-                          <li>Freezing when a graph or word problem looks unfamiliar</li>
-                        </ul>
-                      </div>
-
-                      <div className="vts-compare__panel reality">
-                        <span className="vts-compare__kicker success">Visual Intuition</span>
-                        <h4>
-                          <RecallMask
-                            text="Measuring exact rate at one frozen instant"
-                            masked={reverseReview}
-                            revealed={Boolean(revealedKeys['cmp-title'])}
-                            onReveal={() => revealItem('cmp-title')}
-                          />
-                        </h4>
-                        <ul>
-                          <li>Zoom in on any smooth curve until it behaves like a straight line</li>
-                          <li>Read its tilt directly—positive climbs, zero flattens, negative falls</li>
-                        </ul>
-                      </div>
-                    </div>
-
-                    <div className="vts-analogy-strip">
-                      <div className="vts-analogy-strip__head">
-                        <div className="vts-analogy-strip__badge">
-                          <Link2 size={13} />
-                          <span>Own Link · {currentAnalogy.anchor}</span>
-                        </div>
-                        <div className="vts-analogy-mini-tabs">
-                          {(Object.keys(ANALOGIES) as AnalogyKey[]).map((key) => (
-                            <button
-                              key={key}
-                              type="button"
-                              className={`vts-mini-pill ${analogy === key ? 'active' : ''}`}
-                              onClick={() => {
-                                setIsPlaying(false);
-                                setAnalogy(key);
-                              }}
-                            >
-                              {ANALOGIES[key].label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <p className="vts-analogy-strip__body">
-                        <strong>{currentAnalogy.headline}</strong> {currentAnalogy.explanation}
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* SCENE 4: ACTIVE RECALL CHECKPOINT */}
-                {activeScene === 4 && (
-                  <motion.div
-                    key="scene-4"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.24 }}
-                    className="vts-scene vts-recall-scene"
-                  >
-                    <div className="vts-recall-box">
-                      <div className="vts-recall-box__eyebrow">
-                        <Brain size={14} />
-                        <span>Active Recall Checkpoint · Scene 4 of 4</span>
-                      </div>
-                      <h4 className="vts-recall-box__prompt">
-                        At the exact lowest point of a smooth U-shaped curve, what is the derivative f′(x)?
-                      </h4>
-
-                      <div className="vts-recall-options">
-                        {recallOptions.map((option, idx) => {
-                          const answered = selectedOption !== null;
-                          const chosen = selectedOption === idx;
-                          const isRight = idx === correctRecallIdx;
-                          let stateClass = '';
-                          if (answered) {
-                            if (isRight) stateClass = 'correct';
-                            else if (chosen) stateClass = 'miss';
-                          }
-                          return (
-                            <button
-                              key={option}
-                              type="button"
-                              className={`vts-recall-opt ${stateClass}`}
-                              onClick={() => {
-                                setIsPlaying(false);
-                                setSelectedOption(idx);
-                              }}
-                            >
-                              <span>{option}</span>
-                              {answered && isRight && <CheckCircle2 size={16} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {selectedOption !== null && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className={`vts-recall-feedback ${
-                            selectedOption === correctRecallIdx ? 'good' : 'coach'
-                          }`}
-                        >
-                          {selectedOption === correctRecallIdx ? (
-                            <>
-                              <strong>Locked in — clean recall.</strong> At the valley, motion pauses for a split second before turning upward, so the tangent line lies flat at slope 0.
-                            </>
-                          ) : (
-                            <>
-                              <strong>Good feedback — picture the tangent line at the valley.</strong> Just like a ball pausing at the top of a toss before falling, the curve briefly flattens out horizontally: slope = 0.
-                            </>
-                          )}
-                          <div className="vts-recall-feedback__actions">
-                            <button
-                              type="button"
-                              className="vts-inline-action"
-                              onClick={() => {
-                                setSelectedOption(null);
-                                setReverseReview(true);
-                                setRevealedKeys({});
-                                setActiveScene(1);
-                              }}
-                            >
-                              <RotateCcw size={13} />
-                              <span>Try 60s Reverse Review</span>
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    <p>{SUBJECT_ANALOGIES[subject][analogy].short}</p>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Synced Kinetic Caption */}
-            {showCaptions && !reverseReview && (
-              <div className="vts-caption-bar">
-                <Volume2 size={14} className="vts-caption-icon" />
-                <p>{currentMeta.caption}</p>
-              </div>
-            )}
-
-            {/* Video-style Playback Controls (Mirrors verity PlayerControls.tsx) */}
-            <div className="vts-player">
-              <div className="vts-chapter-tabs" role="tablist" aria-label="Lesson scenes">
-                {SCENE_META.map((scene) => (
-                  <button
-                    key={scene.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeScene === scene.id}
-                    className={`vts-chapter-btn ${activeScene === scene.id ? 'active' : ''}`}
-                    onClick={() => {
-                      setIsPlaying(false);
-                      setActiveScene(scene.id);
-                    }}
+            {/* Live Word-by-Word Kinetic Captions */}
+            <div className="vts-caption-bar" aria-live="off">
+              <Volume2 size={14} className="vts-caption-icon" />
+              <p className="vts-kinetic-line">
+                {captionWords.map((word, idx) => (
+                  <span
+                    key={`${subject}-${idx}`}
+                    className={idx <= activeWordIdx ? 'lit' : 'dim'}
                   >
-                    <span className="vts-chapter-num">0{scene.id}</span>
-                    <span className="vts-chapter-label">{scene.shortTitle}</span>
-                  </button>
+                    {word}{' '}
+                  </span>
                 ))}
-              </div>
-
-              <div className="vts-player-controls">
-                <button
-                  type="button"
-                  className="vts-ctrl-btn"
-                  aria-label="Previous scene"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setActiveScene((prev) => (prev <= 1 ? 4 : prev - 1));
-                  }}
-                >
-                  <SkipBack size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="vts-ctrl-btn main"
-                  aria-label={isPlaying ? 'Pause auto-walkthrough' : 'Play auto-walkthrough'}
-                  onClick={() => setIsPlaying((v) => !v)}
-                >
-                  {isPlaying ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
-                </button>
-                <button
-                  type="button"
-                  className="vts-ctrl-btn"
-                  aria-label="Next scene"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setActiveScene((prev) => (prev >= 4 ? 1 : prev + 1));
-                  }}
-                >
-                  <SkipForward size={15} />
-                </button>
-              </div>
+              </p>
             </div>
           </>
         ) : (
-          /* LIVE VOICE CLASSROOM PREVIEW */
+          /* LIVE VOICE CLASSROOM VIEW */
           <div className="vts-live">
             <div className="vts-live__board">
               <div className="vts-live__board-bar">
                 <span className="vts-live-tag">
                   <Sparkles size={12} />
-                  <span>Shared Visual Board · {activeLivePrompt.boardTag}</span>
+                  <span>{currentLiveQA.tag}</span>
                 </span>
-                <button
-                  type="button"
-                  className="vts-tool-btn"
-                  onClick={() => setMode('visual')}
-                >
-                  <span>Back to Studio</span>
+                <button type="button" className="vts-tool-btn" onClick={() => setMode('visual')}>
+                  <span>Back to visual</span>
                 </button>
               </div>
-
-              <svg
-                viewBox="0 0 520 240"
-                className="vts-sim__svg"
-                role="img"
-                aria-label="Live tutor highlighting derivative tangent slope"
-              >
-                <line
-                  x1="28"
-                  y1={mapY(0)}
-                  x2="492"
-                  y2={mapY(0)}
-                  stroke="rgba(148,163,184,0.22)"
-                  strokeWidth="1"
-                />
-                <line
-                  x1={mapX(0)}
-                  y1="16"
-                  x2={mapX(0)}
-                  y2="224"
-                  stroke="rgba(148,163,184,0.22)"
-                  strokeWidth="1"
-                />
-                <path
-                  d={PARABOLA_PATH}
-                  fill="none"
-                  stroke="#38BDF8"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={mapX(tanX1)}
-                  y1={mapY(tanY1)}
-                  x2={mapX(tanX2)}
-                  y2={mapY(tanY2)}
-                  stroke="#2DD4BF"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx={mapX(activeX)}
-                  cy={mapY(activeY)}
-                  r="14"
-                  fill="rgba(45, 212, 191, 0.22)"
-                />
-                <circle
-                  cx={mapX(activeX)}
-                  cy={mapY(activeY)}
-                  r="6"
-                  fill="#2DD4BF"
-                  stroke="#0D1320"
-                  strokeWidth="2"
-                />
-                <text
-                  x={Math.min(410, Math.max(80, mapX(activeX)))}
-                  y={Math.max(30, mapY(activeY) - 24)}
-                  fill="#F8FAFC"
-                  fontSize="12"
-                  fontWeight="600"
-                  fontFamily="JetBrains Mono, monospace"
-                  textAnchor="middle"
-                >
-                  f′({activeX.toFixed(1)}) = {formattedSlope}
-                </text>
-              </svg>
+              {renderVisualBoard()}
             </div>
 
             <div className="vts-live__conversation">
@@ -1070,21 +970,21 @@ export const VisualTutorShowcase: React.FC = () => {
                   <span />
                 </div>
                 <div>
-                  <div className="vts-live__title">Lucid Live Voice Tutor</div>
-                  <div className="vts-live__sub">
-                    Interrupt anytime—Lucid sees your board and spotlights steps live.
-                  </div>
+                  <div className="vts-live__title">Lucid Live Voice</div>
+                  <div className="vts-live__sub">Interrupt anytime—it sees your board.</div>
                 </div>
               </div>
 
               <div className="vts-live__prompt-list">
-                <span className="vts-live__eyebrow">Tap a question to hear how Lucid responds:</span>
-                {LIVE_PROMPTS.map((item) => (
+                {livePrompts.map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    className={`vts-live-prompt-btn ${activePromptId === item.id ? 'active' : ''}`}
-                    onClick={() => setActivePromptId(item.id)}
+                    className={`vts-live-prompt-btn ${currentLiveQA.id === item.id ? 'active' : ''}`}
+                    onClick={() => {
+                      stopVoice();
+                      setActiveLiveId(item.id);
+                    }}
                   >
                     <Mic size={13} />
                     <span>“{item.question}”</span>
@@ -1094,23 +994,30 @@ export const VisualTutorShowcase: React.FC = () => {
 
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={activeLivePrompt.id}
-                  initial={{ opacity: 0, y: 6 }}
+                  key={`${subject}-${currentLiveQA.id}`}
+                  initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.2 }}
+                  transition={{ duration: 0.18 }}
                   className="vts-live__reply"
                 >
-                  <div className="vts-live__reply-label">Lucid Tutor (speaking live)</div>
-                  <p>{activeLivePrompt.tutorReply}</p>
+                  <div className="vts-live__reply-top">
+                    <span className="vts-live__reply-label">Lucid tutor</span>
+                    <button
+                      type="button"
+                      className="vts-reply-listen"
+                      onClick={handleToggleVoice}
+                    >
+                      {isSpeaking ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                      <span>{isSpeaking ? 'Stop' : 'Hear reply'}</span>
+                    </button>
+                  </div>
+                  <p>{currentLiveQA.answer}</p>
                 </motion.div>
               </AnimatePresence>
 
-              <a
-                href="https://app.lucid-ai.co/learn"
-                className="vts-live__cta"
-              >
-                <span>Try Live Voice with Your Own Topic</span>
+              <a href="https://app.lucid-ai.co/learn" className="vts-live__cta">
+                <span>Try it with your own notes</span>
                 <ArrowRight size={14} />
               </a>
             </div>

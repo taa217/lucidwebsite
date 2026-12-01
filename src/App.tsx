@@ -71,7 +71,7 @@ function App() {
                   <span className="logo-text">Lucid</span>
                 </Link>
                 <p className="footer-tagline">
-                  The AI visual tutor that helps you see, understand, and remember complex ideas.
+                  The AI visual tutor that helps hard ideas finally click.
                 </p>
                 <div className="footer-socials">
                   <a
@@ -110,11 +110,11 @@ function App() {
               </div>
 
               <div>
-                <h4>Product</h4>
-                <a href="/#studio-demo">Interactive Demo</a>
-                <a href="/#guide">Learning Science</a>
-                <a href="/#plan">How It Works</a>
-                <a href={APP_URL}>Start Learning Free</a>
+                <h4>Explore</h4>
+                <a href="/#demo">Live demo</a>
+                <a href="/#how-it-works">How it works</a>
+                <a href="/#faq">FAQ</a>
+                <a href={APP_URL}>Start learning free</a>
               </div>
 
               <div>
@@ -125,7 +125,7 @@ function App() {
             </div>
 
             <div className="footer-bottom">
-              <p>© {new Date().getFullYear()} Lucid AI. Built for visual learners everywhere.</p>
+              <p>© {new Date().getFullYear()} Lucid AI.</p>
             </div>
           </div>
         </footer>

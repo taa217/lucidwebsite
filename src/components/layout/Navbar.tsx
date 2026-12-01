@@ -33,14 +33,11 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
         </Link>
 
         <nav className="header-nav desktop-nav" aria-label="Primary navigation">
-          <a href={sectionHref('#studio-demo')} className="nav-link">
-            Live Demo
+          <a href={sectionHref('#demo')} className="nav-link">
+            Try it
           </a>
-          <a href={sectionHref('#guide')} className="nav-link">
-            Learning Science
-          </a>
-          <a href={sectionHref('#plan')} className="nav-link">
-            How It Works
+          <a href={sectionHref('#how-it-works')} className="nav-link">
+            How it works
           </a>
           <a href={sectionHref('#faq')} className="nav-link">
             FAQ
@@ -52,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
             Log in
           </a>
           <a href={APP_URL} className="btn-primary-nav" id="nav-start-learning-cta">
-            <span>Start Learning Free</span>
+            <span>Start learning free</span>
             <ArrowRight size={15} />
           </a>
           <button
@@ -71,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
             Log in
           </a>
           <a href={APP_URL} className="btn-primary-nav compact">
-            <span>Start Free</span>
+            <span>Start free</span>
           </a>
           <button
             type="button"
