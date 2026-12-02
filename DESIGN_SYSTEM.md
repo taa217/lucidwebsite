@@ -4,7 +4,7 @@
 > **Scope:** `lucidwebsite` (marketing site), `verity/frontend` (web application), `verity/backend` (AI-generated visual scenes & live sketches), and `compile_pdf.mjs` (exported academic PDFs).  
 > **Source of Truth for Tokens:** [`tokens/lucid.tokens.json`](./tokens/lucid.tokens.json)
 
-Every screen, component, AI-generated diagram, voice session, and exported document in Lucid must obey this specification. No visual decision is arbitrary, and no surface may invent its own colors, typography, or token namespace.
+Every screen , component, AI-generated diagram, voice session, and exported document in Lucid must obey this specification. No visual decision is arbitrary, and no surface may invent its own colors, typography, or token namespace.
 
 ---
 
