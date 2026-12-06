@@ -141,14 +141,14 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. LIVE PLAYGROUND — Experience the product alive right on the page */}
+      {/* 2. LIVE PLAYGROUND — Experience the real Lucid Spatial Study Desk right on the page */}
       <section className="section section-demo" id="demo">
         <div className="container">
           <div className="section-head centered compact">
-            <h2 className="section-heading">Pick a topic. Move it around.</h2>
+            <h2 className="section-heading">Step inside a live Lucid lesson.</h2>
             <p className="section-lead">
-              Drag the slider, switch subjects, tap <strong>Listen</strong>, or test yourself with{' '}
-              <strong>Reverse Review</strong>.
+              Walk through the whole map, drag the live visual, click any piece to ask Lucid, or
+              test your memory with <strong>Reverse Review</strong>.
             </p>
           </div>
 
