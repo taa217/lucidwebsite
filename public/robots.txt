@@ -2,4 +2,4 @@
 User-agent: *
 Disallow:
 
-Sitemap: https://lucid-ai.co/sitemap.xml
+Sitemap: https://mylucid.space/sitemap.xml

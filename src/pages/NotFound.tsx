@@ -40,7 +40,7 @@ export const NotFound: React.FC = () => (
         <Home size={17} />
         Back to Home
       </Link>
-      <a href="https://app.lucid-ai.co/learn" className="not-found-btn secondary">
+      <a href="https://app.mylucid.space/learn" className="not-found-btn secondary">
         <span>Start Learning</span>
         <ArrowRight size={17} />
       </a>

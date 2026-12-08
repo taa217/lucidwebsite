@@ -151,8 +151,8 @@ export const PrivacyPolicy: React.FC = () => {
               </p>
               <p className="policy-contact">
                 <strong>Lucid AI Support</strong><br />
-                Email: <a href="mailto:support@lucid-ai.co">support@lucid-ai.co</a><br />
-                Web: <a href="https://lucid-ai.co">https://lucid-ai.co</a>
+                Email: <a href="mailto:support@mylucid.space">support@mylucid.space</a><br />
+                Web: <a href="https://mylucid.space">https://mylucid.space</a>
               </p>
             </section>
 

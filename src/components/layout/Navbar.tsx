@@ -8,7 +8,7 @@ type NavbarProps = {
   onToggleTheme: () => void;
 };
 
-const APP_URL = 'https://app.lucid-ai.co/learn';
+const APP_URL = 'https://app.mylucid.space/learn';
 
 export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
   const [scrolled, setScrolled] = useState(false);

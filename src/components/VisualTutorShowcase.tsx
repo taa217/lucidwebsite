@@ -1520,7 +1520,7 @@ export const VisualTutorShowcase: React.FC = () => {
                   ))}
                 </div>
 
-                <a href="https://app.lucid-ai.co/learn" className="vts-player-try">
+                <a href="https://app.mylucid.space/learn" className="vts-player-try">
                   <span>Try with your own topic</span>
                   <ArrowRight size={13} />
                 </a>
@@ -1597,7 +1597,7 @@ export const VisualTutorShowcase: React.FC = () => {
                 <p>{currentLiveQA.answer}</p>
               </motion.div>
 
-              <a href="https://app.lucid-ai.co/learn" className="vts-live__cta">
+              <a href="https://app.mylucid.space/learn" className="vts-live__cta">
                 <span>Try it with your own notes</span>
                 <ArrowRight size={14} />
               </a>

@@ -137,7 +137,7 @@ export const TermsOfService: React.FC = () => {
               </p>
               <p className="policy-contact">
                 <strong>Contact Us</strong><br />
-                If you have questions about these Terms, please contact support at <a href="mailto:support@lucid-ai.co">support@lucid-ai.co</a>.
+                If you have questions about these Terms, please contact support at <a href="mailto:support@mylucid.space">support@mylucid.space</a>.
               </p>
             </section>
 

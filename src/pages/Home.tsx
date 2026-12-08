@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight, ChevronDown } from 'lucide-react';
 import { VisualTutorShowcase } from '../components/VisualTutorShowcase';
 import { InteractiveMoments } from '../components/InteractiveMoments';
 
-const APP_URL = 'https://app.lucid-ai.co/learn';
+const APP_URL = 'https://app.mylucid.space/learn';
 
 interface FaqItem {
   question: string;

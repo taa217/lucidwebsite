@@ -2,7 +2,7 @@
 
 **Last Updated:** August 1, 2026
 
-Welcome to **Lucid AI** ("Lucid", "we", "us", or "our"). These Terms and Conditions ("Terms") govern your access to and use of our website at [https://lucid-ai.co](https://lucid-ai.co), web application at [https://app.lucid-ai.co](https://app.lucid-ai.co), tools, services, and integrations (collectively, the "Services").
+Welcome to **Lucid AI** ("Lucid", "we", "us", or "our"). These Terms and Conditions ("Terms") govern your access to and use of our website at [https://mylucid.space](https://mylucid.space), web application at [https://app.mylucid.space](https://app.mylucid.space), tools, services, and integrations (collectively, the "Services").
 
 By creating an account, accessing, or using Lucid AI, you agree to be bound by these Terms and our Privacy Policy. If you do not agree to these Terms, you may not access or use the Services.
 
@@ -49,7 +49,7 @@ You agree NOT to:
 ## 4. Subscriptions, Payments & Cancellations
 
 ### A. Pricing & Plans
-Lucid AI offers free trial access, monthly paid plans, and annual subscription tiers. Details of current pricing and features are available on [https://app.lucid-ai.co](https://app.lucid-ai.co).
+Lucid AI offers free trial access, monthly paid plans, and annual subscription tiers. Details of current pricing and features are available on [https://app.mylucid.space](https://app.mylucid.space).
 
 ### B. Billing & Payment Processing
 * Billing and payments are processed via our third-party merchant provider, **Dodo Payments**.
@@ -115,6 +115,6 @@ We reserve the right to modify these Terms at any time. Updated Terms will be po
 
 For any questions or legal inquiries regarding these Terms and Conditions, please contact us:
 
-* **Email:** support@lucid-ai.co / clydetadiwa8@gmail.com
-* **Website:** [https://lucid-ai.co](https://lucid-ai.co)
-* **Application:** [https://app.lucid-ai.co](https://app.lucid-ai.co)
+* **Email:** support@mylucid.space / clydetadiwa8@gmail.com
+* **Website:** [https://mylucid.space](https://mylucid.space)
+* **Application:** [https://app.mylucid.space](https://app.mylucid.space)

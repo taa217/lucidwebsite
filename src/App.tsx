@@ -10,7 +10,7 @@ import { PrivacyPolicy } from './pages/PrivacyPolicy';
 import { TermsOfService } from './pages/TermsOfService';
 import logo from './logo.svg';
 
-const APP_URL = 'https://app.lucid-ai.co/learn';
+const APP_URL = 'https://app.mylucid.space/learn';
 
 const AnimatedRoutes = () => {
   const location = useLocation();

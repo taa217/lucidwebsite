@@ -2,7 +2,7 @@
 
 **Last Updated:** August 1, 2026
 
-Welcome to **Lucid AI** ("Lucid", "we", "us", or "our"), accessible via [https://lucid-ai.co](https://lucid-ai.co) and [https://app.lucid-ai.co](https://app.lucid-ai.co).
+Welcome to **Lucid AI** ("Lucid", "we", "us", or "our"), accessible via [https://mylucid.space](https://mylucid.space) and [https://app.mylucid.space](https://app.mylucid.space).
 
 We are committed to respecting your privacy and protecting your personal data. This Privacy Policy explains how we collect, use, store, share, and protect your information when you use our web application, tools, APIs, and services (collectively, the "Services").
 
@@ -111,6 +111,6 @@ We may update this Privacy Policy periodically to reflect changes in our practic
 
 If you have any questions, concerns, or requests regarding this Privacy Policy or our data practices, please contact us at:
 
-* **Email:** support@lucid-ai.co / clydetadiwa8@gmail.com
-* **Website:** [https://lucid-ai.co](https://lucid-ai.co)
-* **Application:** [https://app.lucid-ai.co](https://app.lucid-ai.co)
+* **Email:** support@mylucid.space / clydetadiwa8@gmail.com
+* **Website:** [https://mylucid.space](https://mylucid.space)
+* **Application:** [https://app.mylucid.space](https://app.mylucid.space)

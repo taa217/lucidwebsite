@@ -315,7 +315,7 @@ export const CourseworkShowcase: React.FC = () => {
 
               <div className="rubric-export-bar">
                 <span className="export-hint">Verified and ready to export to Word, PDF, or Canvas.</span>
-                <a href="https://app.lucid-ai.co" className="export-btn">
+                <a href="https://app.mylucid.space" className="export-btn">
                   <span>Try on Your Assignment</span>
                   <ArrowRight size={14} />
                 </a>
