@@ -81,15 +81,18 @@ function findRowByEmail_(sheet, normalizedEmail) {
 function sendWelcomeEmail_(email) {
   if (!SEND_WELCOME_EMAIL) return;
   try {
-    var subject = 'Your Lucid early access spot (+ 1 quick question)';
+    var subject = 'Your Lucid early access spot + 5-Minute Visual Memory Cheat Sheet';
     var body = [
       'Hey — ' + FOUNDER_NAME + ' here, founder of Lucid.',
       '',
-      'Thanks for grabbing an early access spot. We are opening Lucid in small weekly cohorts by subject so every visual lesson actually fits what you are studying.',
+      'You are officially on the founding early access list! We built Lucid because most students waste hours rereading dense lecture slides and rambling AI chats—only to blank out on exam day.',
       '',
-      'Quick question while you are in line: what is the #1 topic, class, or exam giving you a headache this week?',
+      'While we prepare your cohort invite, here is your free 5-Minute Visual Memory Cheat Sheet (you can read it or save it as a PDF):',
+      SITE_URL + '/lucid-visual-memory-guide.html',
       '',
-      'Just hit reply with a sentence — I read every single one personally, and it directly decides which subjects we unlock first.',
+      'Quick question while you are in line: what is the #1 class, topic, or exam giving you a headache this week?',
+      '',
+      'Just hit reply with one sentence — I read every single reply personally, and it directly decides which subjects we unlock first.',
       '',
       'Talk soon,',
       FOUNDER_NAME + ' · Founder, Lucid',

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The 5-Minute Visual Memory Cheat Sheet — Lucid</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Source+Serif+4:ital,wght@0,500;0,600;1,500&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #FAF8F4;
+      --surface: #FFFFFF;
+      --tinted: #F3EFE7;
+      --ink: #151A22;
+      --muted: #4C5666;
+      --dim: #758092;
+      --teal: #0F766E;
+      --teal-soft: rgba(15, 118, 110, 0.09);
+      --amber: #B45309;
+      --amber-soft: rgba(217, 119, 6, 0.11);
+      --border: rgba(21, 26, 34, 0.1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 248, 244, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+    }
+
+    .topbar__inner {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.03em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--teal);
+      display: inline-block;
+    }
+
+    .topbar__actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 700;
+      font-size: 13.5px;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--teal);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover {
+      background: #0D9488;
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover {
+      background: var(--tinted);
+    }
+
+    .sheet {
+      max-width: 820px;
+      margin: 32px auto 64px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 44px 48px;
+      box-shadow: 0 22px 54px -20px rgba(21, 26, 34, 0.1);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.032em;
+    }
+
+    .subtitle {
+      margin: 0 0 28px;
+      font-size: 16.5px;
+      color: var(--muted);
+      max-width: 640px;
+    }
+
+    .stat-banner {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      padding: 18px 20px;
+      background: var(--tinted);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 32px;
+    }
+
+    .stat-box strong {
+      display: block;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--teal);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .stat-box span {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .step-card {
+      padding: 22px 24px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 18px;
+      background: #FFFEFC;
+    }
+
+    .step-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--teal);
+      color: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    h2 {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .step-card p {
+      margin: 0 0 12px;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+
+    .pill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .mini-box {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .mini-box strong {
+      display: block;
+      font-size: 13.5px;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+
+    .mini-box span {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      display: block;
+    }
+
+    .formula-box {
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: var(--teal-soft);
+      border: 1px solid rgba(15, 118, 110, 0.22);
+      font-size: 14px;
+      color: var(--ink);
+      margin-bottom: 12px;
+    }
+
+    .formula-box strong {
+      color: var(--teal);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .schedule-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .schedule-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+
+    .close-banner {
+      margin-top: 28px;
+      padding: 26px 28px;
+      border-radius: 18px;
+      background: #0D1320;
+      color: #F1F5F9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .close-banner h3 {
+      margin: 0 0 6px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+    }
+
+    .close-banner p {
+      margin: 0;
+      font-size: 14px;
+      color: #9BA8BC;
+      max-width: 500px;
+    }
+
+    .close-banner .btn-cta {
+      background: #2DD4BF;
+      color: #06211F;
+    }
+    .close-banner .btn-cta:hover {
+      background: #5EEAD4;
+    }
+
+    @media (max-width: 680px) {
+      .sheet { padding: 26px 20px; margin: 16px 12px 40px; }
+      .stat-banner, .pill-grid { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .topbar { display: none; }
+      .sheet {
+        margin: 0;
+        padding: 18px 20px;
+        border: none;
+        box-shadow: none;
+        max-width: 100%;
+      }
+      .step-card { break-inside: avoid; }
+      .close-banner {
+        background: #F3EFE7;
+        color: #151A22;
+        border: 1px solid #CBD5E1;
+      }
+      .close-banner p { color: #4C5666; }
+      .close-banner .btn { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a href="/" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Lucid</span>
+      </a>
+      <div class="topbar__actions">
+        <a href="/" class="btn btn-ghost">← Back to Lucid</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()">
+          Save as PDF / Print
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="sheet">
+    <span class="eyebrow">Free Founding Study Guide · Save or Print</span>
+    <h1>The 5-Minute Visual Memory Cheat Sheet</h1>
+    <p class="subtitle">
+      How to turn dense lecture slides, textbooks, and hard exam material into vivid mental pictures
+      that stick — without late-night cramming.
+    </p>
+
+    <section class="stat-banner" aria-label="Why visual memory beats rereading">
+      <div class="stat-box">
+        <strong>10% vs. 65%</strong>
+        <span>Hear or read dry text and 3 days later you recall ~10%. Add a picture and recall jumps to 65% (John Medina, <em>Brain Rules</em>).</span>
+      </div>
+      <div class="stat-box">
+        <strong>82% lost</strong>
+        <span>Students studying textbook text alone lose 82% of it within 28 days without structured review (Spritzer).</span>
+      </div>
+      <div class="stat-box">
+        <strong>Zero talent needed</strong>
+        <span>Strong memory isn’t a genetic gift — it’s a repeatable visual system anyone can run in 5 minutes.</span>
+      </div>
+    </section>
+
+    <article class="step-card">
+      <div class="step-head">
+        <span class="step-num">1</span>
+        <h2>Prime Your Focus With PIC (Before You Open a Single Slide)</h2>
+      </div>
+      <p>
+        No attention means no retention. Multitasking slows comprehension by ~50% and doubles mistakes.
+        Close extra tabs and spend 30 seconds setting your <strong>PIC</strong>:
+      </p>
+      <div class="pill-grid">
+        <div class="mini-box">
+          <strong>P — Purpose</strong>
+          <span>Define one exact target: <em>“I want to explain the 5 steps of cellular respiration without notes.”</em></span>
+        </div>
+        <div class="mini-box">
+          <strong>I — Interest</strong>
+          <span>Connect boring terms to something you already care about (sports, cooking, gaming, or your future career).</span>
+        </div>
+        <div class="mini-box">
+          <strong>C — Curiosity</strong>
+          <span>Ask one active question first: <em>“Why does this system break if Step 2 fails?”</em></span>
+        </div>
+      </div>
+    </article>
+
+    <article class="step-card">
+      <div class="step-head">
+        <span class="step-num">2</span>
+        <h2>Bring Dry Words to Life With the SEE Principle</h2>
+      </div>
+      <p>
+        Textbooks fail because black-and-white words are lifeless. Turn abstract terms into quick mental
+        movies using sound-alikes and the <strong>SEE</strong> formula (e.g., <em>Hydrogen → red fire hydrant</em>):
+      </p>
+      <div class="pill-grid">
+        <div class="mini-box">
+          <strong>S — Senses</strong>
+          <span>Engage sight, sound, touch, or smell. Cold water spraying or purple berries oozing sticks 6× faster than flat text.</span>
+        </div>
+        <div class="mini-box">
+          <strong>E — Exaggeration</strong>
+          <span>Make it absurdly huge, tiny, or funny. A strawberry the size of a bus beats a normal strawberry every time.</span>
+        </div>
+        <div class="mini-box">
+          <strong>E — Energize</strong>
+          <span>Give every picture motion. Crash it, bounce it, or make it talk — your brain remembers movies, not slideshows.</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="step-card">
+      <div class="step-head">
+        <span class="step-num">3</span>
+        <h2>Park New Facts Inside Familiar Compartments</h2>
+      </div>
+      <div class="formula-box">
+        <strong>The Memory Formula:</strong> Long-Term Memory (a place you already know) + Short-Term Memory (new exam facts) = Instant Organized Recall.
+      </div>
+      <p>
+        Pouring new notes into a blank mind is like pouring water into a sieve. Instead, pick a familiar
+        object or route you can walk through with your eyes closed — <strong>your car (5–10 spots), your
+        bedroom (8–12 spots), or your walk to campus</strong> — and place one vivid SEE picture in each
+        compartment in order. Now you can jump directly to any fact forwards, backwards, or at random.
+      </p>
+    </article>
+
+    <article class="step-card">
+      <div class="step-head">
+        <span class="step-num">4</span>
+        <h2>Lock It In Backwards (Review to Renew)</h2>
+      </div>
+      <p>
+        To keep what you just learned from slipping away, <strong>always do your very first recall
+        backwards</strong> (from the last compartment back to the first). Going in reverse forces your brain
+        to re-see every picture freshly instead of running on autopilot. Then touch it briefly on this
+        spaced schedule:
+      </p>
+      <div class="schedule-row" aria-label="Spaced review schedule">
+        <span class="schedule-chip">10 min (Backwards!)</span>
+        <span class="schedule-chip">1 hour</span>
+        <span class="schedule-chip">1 day</span>
+        <span class="schedule-chip">3 days</span>
+        <span class="schedule-chip">7 days</span>
+        <span class="schedule-chip">14 days</span>
+        <span class="schedule-chip">28 days → Locked in</span>
+      </div>
+    </article>
+
+    <section class="close-banner">
+      <div>
+        <h3>Want Lucid to build these visual lessons automatically?</h3>
+        <p>
+          Drop in your own lecture slides, PDFs, or toughest topics — Lucid draws the big picture,
+          creates your visual analogies, and runs 60-second backwards reviews for you.
+        </p>
+      </div>
+      <a href="/#waitlist" class="btn btn-cta">Get Free Early Access →</a>
+    </section>
+  </main>
+</body>
+</html>

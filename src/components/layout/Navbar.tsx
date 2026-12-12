@@ -38,7 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
 
         <nav className="header-nav desktop-nav" aria-label="Primary navigation">
           <a href={sectionHref('#demo')} className="nav-link">
-            Try a lesson
+            60s Lesson
           </a>
           <a href={sectionHref('#how-it-works')} className="nav-link">
             How it works
@@ -62,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
               </>
             ) : (
               <>
-                <span>Join early access</span>
+                <span>Get Free Early Access</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </>
             )}
@@ -85,7 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
             className="btn-primary-nav compact"
             id="mobile-nav-early-access-cta"
           >
-            <span>{record?.email ? 'On the list' : 'Early access'}</span>
+            <span>{record?.email ? 'On the list' : 'Early Access'}</span>
           </button>
           <button
             type="button"

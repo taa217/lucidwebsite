@@ -50,3 +50,17 @@ When launching ads, append UTM tags to `https://mylucid.space/` so every signup 
 - `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=pdf_overwhelm`
 - `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=chatgpt_walls`
 - `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=exam_memory`
+
+---
+
+## Adding Realistic Human Tutor Voice (ElevenLabs — $0 Free Tier)
+
+The 60-second visual memory lesson **never uses robotic browser speech**. Instead, it automatically plays static studio `.mp3` clips from `public/audio/lesson/` as soon as they exist (zero runtime API cost, zero exposed API keys, instant playback on mobile & desktop).
+
+The full 8-clip lesson script is only ~1,000 characters — **10× smaller than ElevenLabs’ free 10,000-character/month tier**:
+
+```bash
+ELEVENLABS_API_KEY="sk_your_key" node scripts/generate-elevenlabs-audio.mjs
+```
+
+Or paste the 8 short lines from [`scripts/generate-elevenlabs-audio.mjs`](./scripts/generate-elevenlabs-audio.mjs) into ElevenLabs’ web studio (or record your own warm voice!) and save them as `intro.mp3`, `spot-1.mp3` … `spot-5.mp3`, `recall.mp3`, and `complete.mp3` inside `public/audio/lesson/`.

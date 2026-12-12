@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDown,
   ArrowRight,
+  BookOpen,
   Calendar,
   Check,
   CheckCircle2,
@@ -326,8 +327,8 @@ export const WaitlistModal: React.FC = () => {
                   </h2>
 
                   <p className="wl-modal__lead">
-                    We onboard founding learners in small weekly cohorts by subject so every live
-                    visual lesson fits what you’re actually studying.
+                    We invite founding students weekly by subject — plus you’ll unlock our{' '}
+                    <strong>5-Minute Visual Memory Cheat Sheet</strong> immediately.
                   </p>
 
                   <form onSubmit={handleEmailStepSubmit} noValidate className="wl-modal-form">
@@ -381,14 +382,14 @@ export const WaitlistModal: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          <span>Get early access</span>
+                          <span>Get Free Early Access</span>
                           <ArrowRight size={16} aria-hidden="true" />
                         </>
                       )}
                     </button>
 
                     <p className="wl-modal__footnote">
-                      Free during founding access · No spam · Leave anytime.
+                      Free during founding access · Instant PDF cheat sheet · Zero spam.
                     </p>
                   </form>
                 </motion.div>
@@ -614,6 +615,27 @@ export const WaitlistModal: React.FC = () => {
                     )}
                   </p>
 
+                  {/* Instant Lead Generator Bonus: 5-Minute Visual Memory Cheat Sheet */}
+                  <div className="wl-guide-card">
+                    <div className="wl-guide-card__copy">
+                      <BookOpen size={18} className="wl-guide-card__icon" aria-hidden="true" />
+                      <div>
+                        <strong>Your free guide is unlocked</strong>
+                        <span>5-Minute Visual Memory Cheat Sheet (read or save as PDF)</span>
+                      </div>
+                    </div>
+                    <a
+                      href={`${process.env.PUBLIC_URL || ''}/lucid-visual-memory-guide.html`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="wl-guide-card__btn"
+                      id="wl-open-memory-guide"
+                    >
+                      <span>Open Guide</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </a>
+                  </div>
+
                   {/* Conditional 15-min Founder Chat Card */}
                   {record?.discovery?.openToChat && (
                     <div className="wl-founder-card">
@@ -646,14 +668,14 @@ export const WaitlistModal: React.FC = () => {
                     </div>
                   )}
 
-                  {/* If they haven't tried the live $0 interactive demo yet */}
+                  {/* If they haven't tried the 60-second interactive memory lesson yet */}
                   {!demoInteracted && (
                     <button
                       type="button"
                       className="wl-demo-nudge"
                       onClick={handleJumpToDemo}
                     >
-                      <span>Try a live interactive lesson while you wait</span>
+                      <span>Try the 60-second visual memory lesson while you wait</span>
                       <ArrowDown size={15} aria-hidden="true" />
                     </button>
                   )}

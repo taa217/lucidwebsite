@@ -74,7 +74,7 @@ const FooterWaitlistTrigger: React.FC = () => {
       className="footer-link-btn"
       onClick={() => openWaitlistModal({ source: 'footer' })}
     >
-      Join early access
+      Get Free Early Access
     </button>
   );
 };
@@ -124,7 +124,7 @@ function App() {
                     <span className="logo-text">Lucid</span>
                   </Link>
                   <p className="footer-tagline">
-                    The AI visual tutor that helps hard ideas finally click.
+                    Interactive visual lessons that turn dense slides into lasting memory.
                   </p>
                   <div className="footer-socials">
                     <a
@@ -164,7 +164,7 @@ function App() {
 
                 <div>
                   <h4>Explore</h4>
-                  <a href="/#demo">Live demo</a>
+                  <a href="/#demo">60s Lesson</a>
                   <a href="/#how-it-works">How it works</a>
                   <a href="/#faq">FAQ</a>
                   <FooterWaitlistTrigger />

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowDown, ArrowRight, ChevronDown } from 'lucide-react';
-import { VisualTutorShowcase } from '../components/VisualTutorShowcase';
-import { InteractiveMoments } from '../components/InteractiveMoments';
+import { ArrowDown, ArrowRight, Check, ChevronDown, Sparkles } from 'lucide-react';
+import { MemoryLessonShowcase } from '../components/MemoryLessonShowcase';
 import { WaitlistInlineForm } from '../components/WaitlistInlineForm';
 import { useWaitlist } from '../context/WaitlistContext';
 
@@ -13,29 +12,29 @@ interface FaqItem {
 
 const FAQS: FaqItem[] = [
   {
-    question: 'When will I get access — and how much does it cost?',
+    question: 'When will I get access — and is early access really free?',
     answer:
-      'We’re inviting founding learners in small cohorts each week by subject. Founding cohort access is free while we refine Lucid directly with early students — and founding members lock in our lowest early-supporter rate when we launch publicly.',
-  },
-  {
-    question: 'Why is there a waitlist right now?',
-    answer:
-      'Instead of guessing what features students need, we’re onboarding small groups closely each week so every diagram, voice walkthrough, and Reverse Review genuinely helps your toughest classes click.',
+      'Yes. Founding students get free access as we open small weekly batches by subject — and lock in our lowest early-supporter rate when Lucid launches publicly. You also get our 5-Minute Visual Memory Cheat Sheet the moment you sign up.',
   },
   {
     question: 'How is Lucid different from ChatGPT or YouTube?',
     answer:
-      'Chatbots give you walls of text to read, and videos move at someone else’s speed. Lucid builds a live visual lesson for your exact question, lets you swap analogies or interrupt by voice, and helps you lock it in with Reverse Review.',
+      'Chatbots hand you five more paragraphs to read, and videos move at someone else’s pace. Lucid turns your exact slides or questions into interactive visual lessons you can explore, reframe with your own analogies, and test backwards in 60 seconds.',
   },
   {
     question: 'Can I upload my own lecture slides and PDFs?',
     answer:
-      'Yes. Drop in PDFs, readings, or class notes and mention them with @ in your prompt. Lucid builds every diagram and example straight from your material.',
+      'Yes. Drop in your PDFs, lecture decks, or class notes. Lucid builds visual maps, analogies, and memory checks straight from the exact material your professor tests you on.',
   },
   {
     question: 'What subjects does Lucid work best for?',
     answer:
-      'Calculus, physics, biology, computer science, economics, medicine, and dense readings. Lucid automatically picks the visual style that fits the topic, from live simulations to memory routes and mind maps.',
+      'Tough, concept-heavy classes like biology, chemistry, calculus, physics, computer science, economics, medicine, and dense readings — anywhere walls of text make it hard to see how the whole system fits together.',
+  },
+  {
+    question: 'Why are you inviting students in weekly cohorts?',
+    answer:
+      'Instead of guessing what helps, we onboard small groups by subject each week so we can tune every visual lesson and voice walkthrough directly around real classes and upcoming exams.',
   },
 ];
 
@@ -80,21 +79,23 @@ export const Home: React.FC = () => {
 
   return (
     <div className="page-content">
-      {/* 1. HERO — 5-Second Grunt Test, Human Photo of Success, Direct Inline Waitlist + Transitional Demo CTA */}
+      {/* =====================================================================
+          1. HERO — 5-Second Grunt Test, Customer-as-Hero, Direct + Transitional CTAs
+          ===================================================================== */}
       <section className="hero-section" id="waitlist">
         <div className="container hero-grid">
           <div className="hero-copy">
             <h1 className="hero-headline">
-              A visual tutor that makes hard topics{' '}
+              Understand your hardest classes in{' '}
               <span className="hero-underline-word">
-                click.
+                half the time.
                 <HandUnderline />
               </span>
             </h1>
 
             <p className="hero-sub">
-              Drop in your lecture slides or ask any question. Lucid draws it out, talks you
-              through it, and helps you remember it for good.
+              Drop in your lecture slides or ask any question. Lucid turns walls of text into
+              interactive visual lessons—so hard concepts finally make sense and stick on exam day.
             </p>
 
             <div className="hero-waitlist-wrap">
@@ -103,67 +104,65 @@ export const Home: React.FC = () => {
                 variant="hero"
                 inputId="hero-waitlist-email"
                 buttonId="hero-early-access-cta"
-                buttonLabel="Get early access"
+                buttonLabel="Get Free Early Access"
               />
             </div>
 
-            <div className="hero-secondary-row">
-              <p className="hero-note">
-                Free founding access · Opening small subject batches weekly.
-              </p>
-              <a href="#demo" className="hero-demo-link" id="hero-try-demo-cta">
-                <span>Try a live lesson right now</span>
-                <ArrowDown size={14} aria-hidden="true" />
+            <div className="hero-transitional-row">
+              <a href="#demo" className="btn-cta-secondary hero-demo-btn" id="hero-try-demo-cta">
+                <span>Try a 60-Second Lesson</span>
+                <ArrowDown size={15} aria-hidden="true" />
               </a>
+              <p className="hero-note">
+                Free founding access + instant <strong>5-Minute Visual Memory Cheat Sheet</strong>.
+              </p>
             </div>
           </div>
 
           <div className="hero-media">
-            <figure className="photo-frame">
+            <figure className="photo-frame hero-photo-frame">
               <img
                 src={`${process.env.PUBLIC_URL}/visual-learning-hero.jpg`}
                 alt="A smiling student studying visually at a sunlit library desk with Lucid"
                 className="editorial-photo"
               />
+              <figcaption className="hero-visual-chip" aria-hidden="true">
+                <span className="hero-visual-chip__icon">
+                  <Sparkles size={13} />
+                </span>
+                <span className="hero-visual-chip__text">
+                  <strong>Visual Lesson Ready</strong>
+                  <span>42-page PDF → 5 visual memory stops</span>
+                </span>
+              </figcaption>
             </figure>
           </div>
         </div>
       </section>
 
-      {/* Quiet 3-phrase Value Strip */}
+      {/* =====================================================================
+          2. QUIET 3-WIN VALUE STRIP — Plain English, Zero Jargon
+          ===================================================================== */}
       <section className="value-strip" aria-label="Core benefits">
         <div className="container value-strip__grid">
           <div className="value-strip__item">
-            <strong>See the whole map first.</strong>
-            <span>Before touching a single formula.</span>
+            <strong>See the big picture first.</strong>
+            <span>Turn 40-page PDFs into one clear visual map.</span>
           </div>
           <div className="value-strip__item">
-            <strong>Learn in your own words.</strong>
-            <span>Swap analogies or ask out loud.</span>
+            <strong>Learn in plain English.</strong>
+            <span>Swap analogies or talk it through anytime.</span>
           </div>
           <div className="value-strip__item">
-            <strong>Keep it past exam day.</strong>
-            <span>60-second recall that locks it in.</span>
+            <strong>Remember it on exam day.</strong>
+            <span>60-second backwards recall that locks it in.</span>
           </div>
         </div>
       </section>
 
-      {/* 2. LIVE PLAYGROUND — Experience the real Lucid Spatial Study Desk right on the page */}
-      <section className="section section-demo" id="demo">
-        <div className="container">
-          <div className="section-head centered compact">
-            <h2 className="section-heading">Step inside a live Lucid lesson.</h2>
-            <p className="section-lead">
-              Walk through the whole map, drag the live visual, click any piece to ask Lucid, or
-              test your memory with <strong>Reverse Review</strong>.
-            </p>
-          </div>
-
-          <VisualTutorShowcase />
-        </div>
-      </section>
-
-      {/* 3. THE STAKES — Real human photo + plain-spoken frustration */}
+      {/* =====================================================================
+          3. THE STAKES — Villain + Internal Doubt + Pinch of Failure (BEFORE Demo!)
+          ===================================================================== */}
       <section className="section section-tinted" id="stakes">
         <div className="container split-story">
           <figure className="story-photo-col">
@@ -184,63 +183,145 @@ export const Home: React.FC = () => {
               You shouldn’t have to read the same page four times.
             </h2>
             <p className="story-body">
-              Textbooks, long lectures, and chatbots all throw walls of words at you. You spend
-              hours highlighting notes and still blank out when the test lands on your desk.
+              Textbooks, dense slides, and AI chatbots all bury you in <strong>walls of text</strong>.
+              You put in the hours, highlight every page, and still feel that sinking dread wondering
+              if you’re falling behind—or just not cut out for the class.
             </p>
 
             <ul className="plain-list">
-              <li>Dense slides hide how the pieces actually fit together.</li>
-              <li>Asking AI chat just hands you five more paragraphs to read.</li>
-              <li>Cramming gets you through tonight, then disappears by Monday.</li>
+              <li>
+                <strong>Hours wasted</strong> rereading slides that hide how the pieces fit together.
+              </li>
+              <li>
+                <strong>ChatGPT dead ends</strong> that answer confusion with five more paragraphs.
+              </li>
+              <li>
+                <strong>Exam-day blanks</strong> when last night’s cramming vanishes under pressure.
+              </li>
             </ul>
           </div>
         </div>
       </section>
 
-      {/* 4. THE GUIDE — Warm empathy + 3 lightweight interactive moments */}
+      {/* =====================================================================
+          4. THE GUIDE — Empathy + StoryBrand One-Liner + Science-Backed Authority
+          ===================================================================== */}
       <section className="section" id="guide">
         <div className="container">
           <div className="section-head centered compact">
-            <h2 className="section-heading">Your brain remembers pictures, not paragraphs.</h2>
-            <p className="section-lead">
-              We built Lucid to feel like sitting beside a patient tutor who sketches things out
-              until they click. Try all three below.
+            <h2 className="section-heading">
+              You’re not bad at hard subjects—text-only studying fights how your brain works.
+            </h2>
+            <p className="section-lead guide-oneliner">
+              Most students waste hours rereading dense lecture slides and rambling AI chats—only to
+              blank out on exam day. <strong>Lucid</strong> turns your own notes into interactive
+              visual lessons you can talk through, so hard classes finally make sense and stick.
             </p>
           </div>
 
-          <InteractiveMoments />
+          <div className="authority-grid" aria-label="Why visual memory works">
+            <article className="authority-card">
+              <span className="authority-stat">65% vs. 10%</span>
+              <h3>Pictures beat paragraphs</h3>
+              <p>
+                Read or hear dry text and three days later you recall ~10%. Add a clear visual image
+                and retention jumps to <strong>65%</strong> (John Medina, <em>Brain Rules</em>).
+              </p>
+            </article>
+
+            <article className="authority-card">
+              <span className="authority-stat">82% lost</span>
+              <h3>Rereading fades by exam week</h3>
+              <p>
+                Without active visual recall, students lose <strong>82%</strong> of textbook
+                material within 28 days—forcing you to relearn from scratch every test.
+              </p>
+            </article>
+
+            <article className="authority-card">
+              <span className="authority-stat">Backwards recall</span>
+              <h3>How memory pros lock it in</h3>
+              <p>
+                Parking new facts inside familiar visual compartments and testing{' '}
+                <strong>backwards</strong> turns fragile cramming into instant, calm recall.
+              </p>
+            </article>
+          </div>
         </div>
       </section>
 
-      {/* 5. THE 3-STEP PLAN — Honest, clear Early Access path */}
-      <section className="section section-tinted" id="how-it-works">
+      {/* =====================================================================
+          5. THE 60-SECOND LESSON — Prove It to Your Own Brain Right Now
+          ===================================================================== */}
+      <section className="section section-tinted section-demo" id="demo">
         <div className="container">
           <div className="section-head centered compact">
-            <h2 className="section-heading">How early access works.</h2>
+            <h2 className="section-heading">Prove it to your own brain in 60 seconds.</h2>
+            <p className="section-lead">
+              Try one quick visual lesson below—no signup, no heavy setup—and watch yourself recall
+              5 chemistry elements <strong>backwards</strong> on your very first try.
+            </p>
+          </div>
+
+          <MemoryLessonShowcase />
+        </div>
+      </section>
+
+      {/* =====================================================================
+          6. THE 3-STEP PLAN + AGREEMENT STRIP — Effortless Path to Winning
+          ===================================================================== */}
+      <section className="section" id="how-it-works">
+        <div className="container">
+          <div className="section-head centered compact">
+            <h2 className="section-heading">Three steps to make hard classes click.</h2>
           </div>
 
           <div className="plan-row">
             <div className="plan-item">
               <span className="plan-num">1</span>
-              <h3>Join the founding list</h3>
-              <p>Drop your email and tell us the toughest subject or exam on your plate.</p>
+              <h3>Claim free early access</h3>
+              <p>
+                Enter your email, tell us your toughest class, and grab our free 5-Minute Visual
+                Memory Cheat Sheet immediately.
+              </p>
             </div>
 
             <SketchArrow />
 
             <div className="plan-item">
               <span className="plan-num">2</span>
-              <h3>Get your cohort invite</h3>
-              <p>We unlock small batches weekly by subject so every lesson fits your coursework.</p>
+              <h3>Drop in your slides or topic</h3>
+              <p>
+                Upload lecture PDFs or ask any question. Lucid turns dense material into an
+                interactive visual lesson built for you.
+              </p>
             </div>
 
             <SketchArrow />
 
             <div className="plan-item">
               <span className="plan-num">3</span>
-              <h3>Drop your slides &amp; watch it click</h3>
-              <p>Explore live visuals, talk it out loud, and lock it in with Reverse Review.</p>
+              <h3>Walk into your exam ready</h3>
+              <p>
+                Talk through confusing steps out loud and lock everything in with 60-second
+                backwards recall.
+              </p>
             </div>
+          </div>
+
+          <div className="agreement-strip" aria-label="Our early access promise">
+            <span>
+              <Check size={14} aria-hidden="true" />
+              Free during founding access
+            </span>
+            <span>
+              <Check size={14} aria-hidden="true" />
+              Built around your real classes
+            </span>
+            <span>
+              <Check size={14} aria-hidden="true" />
+              Zero spam — leave anytime
+            </span>
           </div>
 
           <div className="plan-cta">
@@ -250,15 +331,17 @@ export const Home: React.FC = () => {
               className="btn-cta-primary"
               id="plan-early-access-cta"
             >
-              <span>Join early access</span>
+              <span>Get Free Early Access</span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
       </section>
 
-      {/* 6. SUCCESS + EXPLANATORY PARAGRAPH — Closing image of calm readiness */}
-      <section className="section" id="success">
+      {/* =====================================================================
+          7. SUCCESS & IDENTITY TRANSFORMATION — Before -> After Who You Become
+          ===================================================================== */}
+      <section className="section section-tinted" id="success">
         <div className="container split-story reverse-on-desktop">
           <figure className="story-photo-col">
             <div className="photo-frame">
@@ -273,27 +356,26 @@ export const Home: React.FC = () => {
           <div className="story-text-col">
             <h2 className="section-heading">Walk into your next exam feeling calm.</h2>
             <p className="story-body">
-              Studying doesn’t have to eat your whole week. Lucid turns hard subjects like calculus,
-              biology, coding, economics, or your own class notes into narrated visual lessons you
-              can play with and talk through out loud. Join the founding cohort for free early
-              access and help shape how Lucid teaches your hardest classes.
+              Studying shouldn’t swallow your whole week. When you can actually <em>see</em> how a
+              hard subject works, you stop second-guessing yourself—and finish with your evenings
+              back.
             </p>
 
             <div className="shift-rows">
               <div className="shift-row">
-                <span className="shift-before">Rereading walls of text</span>
+                <span className="shift-before">Drowning in 60-page lecture decks</span>
                 <ArrowRight size={14} className="shift-arrow" />
-                <strong className="shift-after">Seeing the whole system at once</strong>
+                <strong className="shift-after">Seeing the whole system in minutes</strong>
               </div>
               <div className="shift-row">
-                <span className="shift-before">Hoping cramming holds</span>
+                <span className="shift-before">Doubting if you’re cut out for the class</span>
                 <ArrowRight size={14} className="shift-arrow" />
-                <strong className="shift-after">Recalling visual anchors weeks later</strong>
+                <strong className="shift-after">Walking into exams calm and sharp</strong>
               </div>
               <div className="shift-row">
-                <span className="shift-before">Getting stuck alone</span>
+                <span className="shift-before">Losing every weekend to cramming</span>
                 <ArrowRight size={14} className="shift-arrow" />
-                <strong className="shift-after">Talking it through live, anytime</strong>
+                <strong className="shift-after">Remembering it weeks later—with free time back</strong>
               </div>
             </div>
 
@@ -304,7 +386,7 @@ export const Home: React.FC = () => {
                 className="btn-cta-primary"
                 id="success-early-access-cta"
               >
-                <span>Join early access</span>
+                <span>Get Free Early Access</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </button>
             </div>
@@ -312,8 +394,10 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* 7. COMPACT FAQ */}
-      <section className="section section-tinted" id="faq">
+      {/* =====================================================================
+          8. COMPACT FAQ — Plain English, Zero Jargon
+          ===================================================================== */}
+      <section className="section" id="faq">
         <div className="container">
           <div className="section-head centered compact">
             <h2 className="section-heading">Quick answers</h2>
@@ -353,14 +437,16 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* CLOSING INVITATION — Embedded Inline Waitlist inside Obsidian Card */}
+      {/* =====================================================================
+          9. CLOSING INVITATION — Embedded Waitlist + Instant Cheat Sheet
+          ===================================================================== */}
       <section className="section-close">
         <div className="container">
           <div className="close-card">
-            <h2>Bring your hardest topic. Watch it click.</h2>
+            <h2>Bring your hardest class. Watch it click.</h2>
             <p>
-              Join the founding cohort for free early access — we invite new students weekly by
-              subject.
+              Claim free founding access — plus unlock our 5-Minute Visual Memory Cheat Sheet the
+              moment you join.
             </p>
             <div className="close-waitlist-wrap">
               <WaitlistInlineForm
@@ -368,7 +454,7 @@ export const Home: React.FC = () => {
                 variant="dark"
                 inputId="closing-waitlist-email"
                 buttonId="final-early-access-cta"
-                buttonLabel="Join early access"
+                buttonLabel="Get Free Early Access"
               />
             </div>
           </div>

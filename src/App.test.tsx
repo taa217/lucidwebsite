@@ -17,65 +17,76 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-test('renders Lucid StoryBrand visual tutor hero, waitlist CTA, and authentic Spatial Study Desk showcase', () => {
+test('renders clear StoryBrand hero, unified CTAs, Guide authority, and zero jargon', () => {
   renderHomeWithWaitlist();
 
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-    /A visual tutor that makes hard topics click/i,
+    /Understand your hardest classes in half the time\./i,
   );
-  expect(screen.getByRole('button', { name: /Get early access/i })).toBeInTheDocument();
-  expect(screen.queryByText(/7-day trial for \$1/i)).not.toBeInTheDocument();
-
-  // Open Scene 1: Whole-Map-First Spatial Mind Map + PDF Bridge
-  fireEvent.click(screen.getByRole('tab', { name: /1 · Whole Map/i }));
-  expect(screen.getByText(/^Whole Map First$/i)).toBeInTheDocument();
-  expect(screen.getByText(/In plain English/i)).toBeInTheDocument();
-
-  // Click a Map branch -> opens collapsible Tutor Thread Drawer
-  fireEvent.click(screen.getByRole('button', { name: /Turning Point/i }));
-  expect(screen.getByLabelText(/Lucid Tutor Thread/i)).toBeInTheDocument();
-
-  // Open Python-verified practice challenge inside the Tutor Thread Drawer
-  fireEvent.click(screen.getByRole('button', { name: /Practice problem/i }));
-  expect(screen.getByText(/Python-verified/i)).toBeInTheDocument();
-
-  // Switch live lesson subjects: Biology (Voltage + Membrane Ion Channels)
-  fireEvent.click(screen.getByRole('tab', { name: /Biology/i }));
-  expect(screen.getByText(/How does a neuron fire a signal/i)).toBeInTheDocument();
-  expect(screen.getByText(/Na⁺ Gate/i)).toBeInTheDocument();
-  expect(screen.getByText(/K⁺ Gate/i)).toBeInTheDocument();
-
-  // Switch to Computer Science (Synchronized Python Code + Call Stack Trace)
-  fireEvent.click(screen.getByRole('tab', { name: /Computer Science/i }));
-  expect(screen.getByText(/How does recursion actually unwind/i)).toBeInTheDocument();
-  expect(screen.getByText(/factorial\.py/i)).toBeInTheDocument();
-
-  // Jump to Scene 3 Active Recall Check and answer
-  fireEvent.click(screen.getByRole('tab', { name: /3 · Recall Check/i }));
-  expect(screen.getByText(/Active Recall Check/i)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Infinite frames push until Stack Overflow/i }));
-  expect(screen.getByText(/Spaced review scheduled in 3 days/i)).toBeInTheDocument();
-
-  // Launch 60s Reverse Review directly from Scene 3 feedback & lock in spaced review
-  fireEvent.click(screen.getByRole('button', { name: /Run 60s Reverse Review/i }));
-  expect(screen.getByText(/Key answers are blurred/i)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Got it!/i }));
-  expect(screen.getByText(/1d → 3d/i)).toBeInTheDocument();
-
-  // Switch to Live Voice Q&A on the exact same shared stage
-  fireEvent.click(screen.getByRole('tab', { name: /Ask Live/i }));
-  expect(screen.getByText(/Lucid Live Voice/i)).toBeInTheDocument();
+  // Unified Direct CTA appears across hero, plan, success, and closing card
+  expect(screen.getAllByRole('button', { name: /Get Free Early Access/i }).length).toBeGreaterThanOrEqual(4);
+  // Visible Transitional CTA
+  expect(screen.getByRole('link', { name: /Try a 60-Second Lesson/i })).toBeInTheDocument();
+  // Guide Authority cards grounded in memory science
+  expect(screen.getByText(/65% vs\. 10%/i)).toBeInTheDocument();
+  expect(screen.getByText(/82% lost/i)).toBeInTheDocument();
+  // Old insider jargon removed from homepage
+  expect(screen.queryByText(/Reverse Review/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Own Link/i)).not.toBeInTheDocument();
 });
 
-test('completes the progressive two-step Customer Discovery waitlist flow from the hero', async () => {
+test('completes the 60-second Car Compartments lesson and backwards memory test', async () => {
   renderHomeWithWaitlist();
 
-  // Invalid email shows accessible error alert
-  const heroSubmit = screen.getByRole('button', { name: /Get early access/i });
+  // Start the 60-second lesson
+  fireEvent.click(screen.getByRole('button', { name: /Start 60-Second Lesson/i }));
+  expect(await screen.findByText(/Fire Hydrant/i)).toBeInTheDocument();
+
+  // Walk through all 5 compartments (1 -> 5)
+  fireEvent.click(screen.getByRole('button', { name: /Next: Car Hood/i }));
+  expect(screen.getByText(/Floating Balloons/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Next: Windshield/i }));
+  expect(screen.getByText(/Glowing Light Bulb/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Next: Dashboard/i }));
+  expect(screen.getByText(/Squished Berries/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Next: Rear Trunk/i }));
+  expect(screen.getByRole('heading', { name: /Wild Boar/i })).toBeInTheDocument();
+
+  // Begin Backwards Memory Test (#5 -> #1)
+  fireEvent.click(screen.getByRole('button', { name: /Test My Memory Backwards/i }));
+
+  const backwardsAnswers = ['Boron', 'Beryllium', 'Lithium', 'Helium', 'Hydrogen'];
+  for (let idx = 0; idx < backwardsAnswers.length; idx += 1) {
+    const answer = backwardsAnswers[idx];
+    const btn = await screen.findByRole('button', { name: new RegExp(`^${answer}$`, 'i') });
+    fireEvent.click(btn);
+    expect(screen.getByText(/Locked in!/i)).toBeInTheDocument();
+    if (idx < backwardsAnswers.length - 1) {
+      fireEvent.click(screen.getByRole('button', { name: /Next Backwards:/i }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: /See My Score/i }));
+    }
+  }
+
+  // Verify victory payoff and CTA
+  expect(await screen.findByText(/5 \/ 5 recalled backwards/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(/You just learned 5 chemistry elements backwards in under a minute\./i),
+  ).toBeInTheDocument();
+});
+
+test('completes the two-step waitlist flow and unlocks the 5-Minute Visual Memory Cheat Sheet', async () => {
+  renderHomeWithWaitlist();
+
+  // Invalid email shows accessible alert
+  const heroSubmit = document.getElementById('hero-early-access-cta') as HTMLButtonElement;
   fireEvent.click(heroSubmit);
   expect(screen.getByRole('alert')).toHaveTextContent(/valid email/i);
 
-  // Valid email submits Step 1 and opens Step 2 Earlyvangelist discovery modal
+  // Valid email submits Step 1 and opens Step 2 discovery modal
   const heroInput = screen.getAllByPlaceholderText(/Enter your email address/i)[0];
   fireEvent.change(heroInput, { target: { value: 'student@stanford.edu' } });
   fireEvent.click(heroSubmit);
@@ -84,42 +95,21 @@ test('completes the progressive two-step Customer Discovery waitlist flow from t
   const modal = within(dialog);
   expect(modal.getByText(/You’re on the early access list\./i)).toBeInTheDocument();
 
-  // Complete Step 2 Earlyvangelist discovery questions
+  // Complete Step 2 discovery questions
   fireEvent.click(modal.getByRole('button', { name: /Med \/ Grad \/ Law/i }));
   fireEvent.click(modal.getByRole('button', { name: /Biology \/ Med/i }));
   fireEvent.click(modal.getByRole('button', { name: /ChatGPT \/ AI chat/i }));
   fireEvent.click(modal.getByRole('checkbox'));
   fireEvent.click(modal.getByRole('button', { name: /Save & prioritize my spot/i }));
 
-  // Step 3 Founding confirmation reflects subject + founder chat note
+  // Step 3 confirmation unlocks the Visual Memory Cheat Sheet + shows founder chat confirmation
   await waitFor(() => {
     expect(modal.getByText(/Spot saved — and prioritized\./i)).toBeInTheDocument();
   });
-  expect(modal.getByText(/Biology \/ Med/i)).toBeInTheDocument();
-  expect(modal.getByText(/Thanks for being open to a quick founder chat!/i)).toBeInTheDocument();
-});
-
-test('live demo CTA opens subject-aware waitlist modal pre-tagged with active subject', async () => {
-  renderHomeWithWaitlist();
-
-  fireEvent.click(screen.getByRole('tab', { name: /Biology/i }));
-  fireEvent.click(screen.getByRole('button', { name: /Request access for your topic/i }));
-
-  const dialog = await screen.findByRole('dialog');
-  const modal = within(dialog);
-  expect(modal.getByText(/Use Lucid with your own biology \/ med notes\./i)).toBeInTheDocument();
-
-  fireEvent.change(modal.getByLabelText(/Email address/i), {
-    target: { value: 'premed@example.edu' },
-  });
-  fireEvent.click(modal.getByRole('button', { name: /Get early access/i }));
-
-  await waitFor(() => {
-    expect(modal.getByText(/1\. What best describes you right now\?/i)).toBeInTheDocument();
-  });
-  // Biology / Med chip is already pre-selected from the live demo context!
-  expect(modal.getByRole('button', { name: /Biology \/ Med/i })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  expect(modal.getByText(/Your free guide is unlocked/i)).toBeInTheDocument();
+  expect(modal.getByRole('link', { name: /Open Guide/i })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/lucid-visual-memory-guide.html'),
   );
+  expect(modal.getByText(/Thanks for being open to a quick founder chat!/i)).toBeInTheDocument();
 });

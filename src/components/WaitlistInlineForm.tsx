@@ -22,7 +22,7 @@ export const WaitlistInlineForm: React.FC<WaitlistInlineFormProps> = ({
   variant = 'hero',
   inputId,
   buttonId,
-  buttonLabel = 'Get early access',
+  buttonLabel = 'Get Free Early Access',
 }) => {
   const {
     record,
