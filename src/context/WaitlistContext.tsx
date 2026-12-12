@@ -6,6 +6,7 @@ import {
   type WaitlistCtaSource,
   type WaitlistStoredRecord,
 } from '../services/waitlistService';
+import { trackEvent } from '../services/analytics';
 
 export type WaitlistModalStep = 'email' | 'discovery' | 'confirmed';
 
@@ -93,17 +94,23 @@ export const WaitlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setAlreadyRegisteredNotice(Boolean(options?.alreadyRegistered));
 
+      let resolvedStep: WaitlistModalStep = 'email';
       if (options?.initialStep) {
-        setModalStep(options.initialStep);
+        resolvedStep = options.initialStep;
       } else if (record?.email) {
-        setModalStep(record.completedDiscovery ? 'confirmed' : 'discovery');
-      } else {
-        setModalStep('email');
+        resolvedStep = record.completedDiscovery ? 'confirmed' : 'discovery';
       }
+      setModalStep(resolvedStep);
+
+      trackEvent('waitlist_modal_opened', {
+        cta_source: source,
+        initial_step: resolvedStep,
+        demo_interacted: demoInteracted,
+      });
 
       setIsModalOpen(true);
     },
-    [demoSubjectTried, record],
+    [demoInteracted, demoSubjectTried, record],
   );
 
   const closeWaitlistModal = useCallback(() => {

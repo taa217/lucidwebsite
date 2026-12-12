@@ -64,3 +64,27 @@ ELEVENLABS_API_KEY="sk_your_key" node scripts/generate-elevenlabs-audio.mjs
 ```
 
 Or paste the 8 short lines from [`scripts/generate-elevenlabs-audio.mjs`](./scripts/generate-elevenlabs-audio.mjs) into ElevenLabs’ web studio (or record your own warm voice!) and save them as `intro.mp3`, `spot-1.mp3` … `spot-5.mp3`, `recall.mp3`, and `complete.mp3` inside `public/audio/lesson/`.
+
+---
+
+## PostHog Session Replay & Funnel Analytics
+
+`lucidwebsite` uses `posthog-js` (matching `verity`) with **Session Replay**, **Heatmaps**, **Scroll Depth / Pageleave**, **Autocapture**, and custom **Waitlist + 60-Second Lesson funnel events** pre-wired.
+
+### Setup (2 minutes)
+1. Copy your **Project API Key** (`phc_...`) from PostHog → **Project Settings**.
+   - **Pro tip:** You can use the **exact same Project API Key** as your `verity` app so a student's anonymous website session stitches directly to their product signup later!
+2. Add these two environment variables to your local `.env` **and** Vercel/Netlify Environment Variables, then redeploy:
+
+```bash
+REACT_APP_POSTHOG_KEY=phc_your_project_token_here
+REACT_APP_POSTHOG_HOST=https://us.i.posthog.com
+```
+
+3. In PostHog → **Session Replay → Settings**, make sure **Record user sessions** is enabled (and **Heatmaps** is toggled on if you want click/scroll maps).
+
+### Custom Events Tracked Automatically
+- `hero_try_lesson_clicked`, `faq_toggled`
+- `memory_lesson_started` → `memory_lesson_step_viewed` → `memory_lesson_recall_started` → `memory_lesson_recall_answered` → `memory_lesson_completed` (`score`, `total`)
+- `waitlist_modal_opened` → `waitlist_email_submitted` (identifies user by email) → `waitlist_discovery_completed` / `waitlist_discovery_skipped`
+- `memory_guide_opened`, `founder_chat_booking_clicked`, `waitlist_share_link_copied`

@@ -23,6 +23,7 @@ import {
   updateWaitlistDiscovery,
   WORKAROUND_OPTIONS,
 } from '../services/waitlistService';
+import { identifyWaitlistUser, trackEvent } from '../services/analytics';
 
 const SHARE_URL = 'https://mylucid.space/?ref=early';
 
@@ -175,6 +176,17 @@ export const WaitlistModal: React.FC = () => {
       completedDiscovery: false,
     };
 
+    identifyWaitlistUser(updated.email, {
+      waitlist_source: ctaSource,
+      demo_interacted: demoInteracted,
+    });
+    trackEvent('waitlist_email_submitted', {
+      cta_source: ctaSource,
+      status: result.status,
+      demo_interacted: demoInteracted,
+      demo_subject_tried: demoSubjectTried,
+    });
+
     syncRecord(updated);
     setIsDuplicate(result.status === 'already_registered');
     setEmailInput('');
@@ -221,17 +233,32 @@ export const WaitlistModal: React.FC = () => {
       discovery,
     };
 
+    identifyWaitlistUser(record.email, {
+      role,
+      hardest_subject: effectiveSubject,
+      open_to_chat: openToChat,
+    });
+    trackEvent('waitlist_discovery_completed', {
+      cta_source: ctaSource,
+      role,
+      hardest_subject: effectiveSubject,
+      current_workarounds: workarounds,
+      open_to_chat: openToChat,
+    });
+
     syncRecord(updated);
     setSkippedDiscovery(false);
     setModalStep('confirmed');
   };
 
   const handleSkipDiscovery = () => {
+    trackEvent('waitlist_discovery_skipped', { cta_source: ctaSource });
     setSkippedDiscovery(true);
     setModalStep('confirmed');
   };
 
   const handleCopyShareLink = async () => {
+    trackEvent('waitlist_share_link_copied', { cta_source: ctaSource });
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(SHARE_URL);
@@ -630,6 +657,12 @@ export const WaitlistModal: React.FC = () => {
                       rel="noopener noreferrer"
                       className="wl-guide-card__btn"
                       id="wl-open-memory-guide"
+                      onClick={() =>
+                        trackEvent('memory_guide_opened', {
+                          source: 'waitlist_confirmation',
+                          cta_source: ctaSource,
+                        })
+                      }
                     >
                       <span>Open Guide</span>
                       <ArrowRight size={13} aria-hidden="true" />
@@ -654,6 +687,9 @@ export const WaitlistModal: React.FC = () => {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="wl-btn-primary"
+                            onClick={() =>
+                              trackEvent('founder_chat_booking_clicked', { cta_source: ctaSource })
+                            }
                           >
                             <Calendar size={15} aria-hidden="true" />
                             <span>Pick a 15-min time</span>

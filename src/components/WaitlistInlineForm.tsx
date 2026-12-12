@@ -8,6 +8,7 @@ import {
   submitWaitlistEmail,
   type WaitlistCtaSource,
 } from '../services/waitlistService';
+import { identifyWaitlistUser, resetAnalyticsUser, trackEvent } from '../services/analytics';
 
 interface WaitlistInlineFormProps {
   ctaSource: WaitlistCtaSource;
@@ -71,6 +72,17 @@ export const WaitlistInlineForm: React.FC<WaitlistInlineFormProps> = ({
       completedDiscovery: false,
     };
 
+    identifyWaitlistUser(updated.email, {
+      waitlist_source: ctaSource,
+      demo_interacted: demoInteracted,
+    });
+    trackEvent('waitlist_email_submitted', {
+      cta_source: ctaSource,
+      status: result.status,
+      demo_interacted: demoInteracted,
+      demo_subject_tried: demoSubjectTried,
+    });
+
     syncRecord(updated);
     setEmail('');
     setSwitchingEmail(false);
@@ -123,6 +135,7 @@ export const WaitlistInlineForm: React.FC<WaitlistInlineFormProps> = ({
             className="wl-joined-bar__switch"
             onClick={() => {
               clearStoredWaitlistRecord();
+              resetAnalyticsUser();
               syncRecord(null);
               setSwitchingEmail(true);
             }}

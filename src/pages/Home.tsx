@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, Check, ChevronDown, Sparkles } from 'lucide-reac
 import { MemoryLessonShowcase } from '../components/MemoryLessonShowcase';
 import { WaitlistInlineForm } from '../components/WaitlistInlineForm';
 import { useWaitlist } from '../context/WaitlistContext';
+import { trackEvent } from '../services/analytics';
 
 interface FaqItem {
   question: string;
@@ -109,7 +110,12 @@ export const Home: React.FC = () => {
             </div>
 
             <div className="hero-transitional-row">
-              <a href="#demo" className="btn-cta-secondary hero-demo-btn" id="hero-try-demo-cta">
+              <a
+                href="#demo"
+                className="btn-cta-secondary hero-demo-btn"
+                id="hero-try-demo-cta"
+                onClick={() => trackEvent('hero_try_lesson_clicked')}
+              >
                 <span>Try a 60-Second Lesson</span>
                 <ArrowDown size={15} aria-hidden="true" />
               </a>
@@ -412,7 +418,14 @@ export const Home: React.FC = () => {
                     type="button"
                     className="faq-trigger"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenFaqIndex((prev) => (prev === index ? null : index))}
+                    onClick={() => {
+                      const willOpen = openFaqIndex !== index;
+                      trackEvent('faq_toggled', {
+                        question: faq.question,
+                        opened: willOpen,
+                      });
+                      setOpenFaqIndex((prev) => (prev === index ? null : index));
+                    }}
                   >
                     <span>{faq.question}</span>
                     <ChevronDown size={18} className={`faq-chevron ${isOpen ? 'rotated' : ''}`} />

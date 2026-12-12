@@ -12,6 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useWaitlist } from '../context/WaitlistContext';
+import { trackEvent } from '../services/analytics';
 
 export interface LessonCompartment {
   id: number;
@@ -373,6 +374,10 @@ export const MemoryLessonShowcase: React.FC = () => {
 
   const handleStartLesson = () => {
     markDemoInteracted('memory_lesson');
+    trackEvent('memory_lesson_started', {
+      voice_available: audioAvailable,
+      sound_enabled: soundEnabled,
+    });
     setPhase('learn');
     setStepIdx(0);
     setRecallPos(0);
@@ -384,8 +389,16 @@ export const MemoryLessonShowcase: React.FC = () => {
   const handleNextStop = () => {
     markDemoInteracted('memory_lesson');
     if (stepIdx < MEMORY_COMPARTMENTS.length - 1) {
-      setStepIdx((prev) => prev + 1);
+      const nextIdx = stepIdx + 1;
+      const nextComp = MEMORY_COMPARTMENTS[nextIdx];
+      trackEvent('memory_lesson_step_viewed', {
+        step_id: nextComp.id,
+        spot: nextComp.spot,
+        element: nextComp.element,
+      });
+      setStepIdx(nextIdx);
     } else {
+      trackEvent('memory_lesson_recall_started');
       setPhase('recall');
       setRecallPos(0);
       setSelectedChoice(null);
@@ -404,6 +417,14 @@ export const MemoryLessonShowcase: React.FC = () => {
     markDemoInteracted('memory_lesson');
     const target = MEMORY_COMPARTMENTS[BACKWARDS_ORDER[recallPos]];
     const isCorrect = choice === target.element;
+    trackEvent('memory_lesson_recall_answered', {
+      step_id: target.id,
+      spot: target.spot,
+      element: target.element,
+      selected_choice: choice,
+      is_correct: isCorrect,
+      used_hint: showHint,
+    });
     setSelectedChoice(choice);
     setRecallAnswers((prev) => ({ ...prev, [target.id]: isCorrect }));
   };
@@ -414,12 +435,19 @@ export const MemoryLessonShowcase: React.FC = () => {
       setSelectedChoice(null);
       setShowHint(false);
     } else {
+      const finalScore = Object.values(recallAnswers).filter(Boolean).length;
+      trackEvent('memory_lesson_completed', {
+        score: finalScore,
+        total: MEMORY_COMPARTMENTS.length,
+        voice_available: audioAvailable,
+      });
       setPhase('complete');
     }
   };
 
   const handleReplay = () => {
     stopAudio();
+    trackEvent('memory_lesson_replayed');
     setPhase('intro');
     setStepIdx(0);
     setRecallPos(0);
