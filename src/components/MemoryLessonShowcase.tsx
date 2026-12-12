@@ -250,7 +250,6 @@ export const MemoryLessonShowcase: React.FC = () => {
   const [litWordCount, setLitWordCount] = useState<number>(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const captionTimerRef = useRef<number | null>(null);
 
   const activeCompartment =
     phase === 'recall'
@@ -277,6 +276,9 @@ export const MemoryLessonShowcase: React.FC = () => {
       ? 'complete'
       : null;
 
+  const activeNarrationRef = useRef<string>(activeNarration);
+  activeNarrationRef.current = activeNarration;
+
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
@@ -285,33 +287,11 @@ export const MemoryLessonShowcase: React.FC = () => {
     setIsPlayingAudio(false);
   }, []);
 
-  // Kinetic caption pacing (syncs smoothly with natural human reading speed)
+  // Reset lit word count whenever narration text changes
   useEffect(() => {
-    if (captionTimerRef.current) {
-      window.clearInterval(captionTimerRef.current);
-      captionTimerRef.current = null;
-    }
-    const words = activeNarration.split(' ');
-    if (phase === 'intro') {
-      setLitWordCount(words.length);
-      return;
-    }
-
-    setLitWordCount(2);
-    captionTimerRef.current = window.setInterval(() => {
-      setLitWordCount((prev) => {
-        if (prev >= words.length) {
-          if (captionTimerRef.current) window.clearInterval(captionTimerRef.current);
-          return words.length;
-        }
-        return prev + 1;
-      });
-    }, 175);
-
-    return () => {
-      if (captionTimerRef.current) window.clearInterval(captionTimerRef.current);
-    };
-  }, [activeNarration, phase]);
+    const totalWords = activeNarration.split(' ').length;
+    setLitWordCount(totalWords);
+  }, [activeNarration]);
 
   // Probe once whether pre-rendered ElevenLabs / human MP3 clips have been added to public/audio/lesson/
   useEffect(() => {
@@ -327,14 +307,14 @@ export const MemoryLessonShowcase: React.FC = () => {
         }
       })
       .catch(() => {
-        // Static human voice clips not installed yet — cleanly stay in kinetic visual captions mode
+        // Static human voice clips not installed yet — cleanly stay in visual captions mode
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Attempt to play pre-rendered ElevenLabs / human MP3 clip when installed in /audio/lesson/
+  // Play pre-rendered ElevenLabs human MP3 clip synced with word-by-word caption highlighting
   const playHumanClip = useCallback(
     (clipId: string | null) => {
       stopAudio();
@@ -351,13 +331,30 @@ export const MemoryLessonShowcase: React.FC = () => {
       try {
         const audio = new Audio(src);
         audioRef.current = audio;
-        audio.onplay = () => setIsPlayingAudio(true);
-        audio.onended = () => setIsPlayingAudio(false);
-        audio.onerror = () => setIsPlayingAudio(false);
+        audio.onplay = () => {
+          setIsPlayingAudio(true);
+          setLitWordCount(2);
+        };
+        audio.ontimeupdate = () => {
+          if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+            const totalWords = activeNarrationRef.current.split(' ').length;
+            const ratio = Math.min(1, audio.currentTime / audio.duration);
+            setLitWordCount(Math.max(2, Math.ceil(ratio * totalWords)));
+          }
+        };
+        audio.onended = () => {
+          setIsPlayingAudio(false);
+          setLitWordCount(activeNarrationRef.current.split(' ').length);
+        };
+        audio.onerror = () => {
+          setIsPlayingAudio(false);
+          setLitWordCount(activeNarrationRef.current.split(' ').length);
+        };
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(() => {
             setIsPlayingAudio(false);
+            setLitWordCount(activeNarrationRef.current.split(' ').length);
           });
         }
       } catch {

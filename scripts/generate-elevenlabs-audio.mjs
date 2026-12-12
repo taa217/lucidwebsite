@@ -16,12 +16,16 @@
  *   ELEVENLABS_VOICE_ID="21m00Tcm4TlvDq8ikWAM" (default: Rachel — warm, clear tutor voice)
  */
 
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const API_KEY = process.env.ELEVENLABS_API_KEY;
-// Rachel (warm, natural conversational voice). Swap with any voice ID from elevenlabs.io
-const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
+// Alice — Clear, Engaging Educator (premade ElevenLabs voice, works on free tier)
+const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || 'Xb7hH8MSUJpSbSDYk0k2';
 const MODEL_ID = process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2';
 
 const OUT_DIR = path.join(__dirname, '..', 'public', 'audio', 'lesson');
