@@ -1,19 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sun, Moon, ArrowRight } from 'lucide-react';
+import { Sun, Moon, ArrowRight, Check } from 'lucide-react';
 import logo from '../../logo.svg';
+import { useWaitlist } from '../../context/WaitlistContext';
 
 type NavbarProps = {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 };
 
-const APP_URL = 'https://app.mylucid.space/learn';
-
 export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
   const isHome = location.pathname === '/';
+  const { openWaitlistModal, record } = useWaitlist();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -23,6 +23,10 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
   }, []);
 
   const sectionHref = (hash: string) => (isHome ? hash : `/${hash}`);
+
+  const handleOpenEarlyAccess = () => {
+    openWaitlistModal({ source: 'navbar' });
+  };
 
   return (
     <header className={`site-header ${scrolled ? 'site-header--scrolled' : ''}`}>
@@ -34,7 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
 
         <nav className="header-nav desktop-nav" aria-label="Primary navigation">
           <a href={sectionHref('#demo')} className="nav-link">
-            Try it
+            Try a lesson
           </a>
           <a href={sectionHref('#how-it-works')} className="nav-link">
             How it works
@@ -45,13 +49,24 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
         </nav>
 
         <div className="header-actions desktop-actions">
-          <a href={APP_URL} className="nav-link external">
-            Log in
-          </a>
-          <a href={APP_URL} className="btn-primary-nav" id="nav-start-learning-cta">
-            <span>Get started</span>
-            <ArrowRight size={15} />
-          </a>
+          <button
+            type="button"
+            onClick={handleOpenEarlyAccess}
+            className="btn-primary-nav"
+            id="nav-early-access-cta"
+          >
+            {record?.email ? (
+              <>
+                <Check size={14} aria-hidden="true" />
+                <span>On the list</span>
+              </>
+            ) : (
+              <>
+                <span>Join early access</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </>
+            )}
+          </button>
           <button
             type="button"
             className="theme-toggle"
@@ -64,12 +79,14 @@ export const Navbar: React.FC<NavbarProps> = ({ theme, onToggleTheme }) => {
         </div>
 
         <div className="mobile-actions">
-          <a href={APP_URL} className="nav-link external">
-            Log in
-          </a>
-          <a href={APP_URL} className="btn-primary-nav compact">
-            <span>Get started</span>
-          </a>
+          <button
+            type="button"
+            onClick={handleOpenEarlyAccess}
+            className="btn-primary-nav compact"
+            id="mobile-nav-early-access-cta"
+          >
+            <span>{record?.email ? 'On the list' : 'Early access'}</span>
+          </button>
           <button
             type="button"
             className="theme-toggle"

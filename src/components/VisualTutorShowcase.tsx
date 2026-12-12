@@ -35,6 +35,7 @@ import {
   type StudioMode,
   type SubjectKey,
 } from './showcaseLessons';
+import { useWaitlist } from '../context/WaitlistContext';
 
 /* --- Calculus geometry helpers --- */
 const mapCalcX = (x: number) => 280 + x * 82;
@@ -124,6 +125,7 @@ const RecallMask: React.FC<RecallMaskProps> = ({ text, masked, revealed, onRevea
 };
 
 export const VisualTutorShowcase: React.FC = () => {
+  const { openWaitlistModal, markDemoInteracted } = useWaitlist();
   const [subject, setSubject] = useState<SubjectKey>('calculus');
   const [mode, setMode] = useState<StudioMode>('visual');
   const [sceneId, setSceneId] = useState<SceneId>(2);
@@ -228,6 +230,7 @@ export const VisualTutorShowcase: React.FC = () => {
 
   const handleSwitchSubject = (next: SubjectKey) => {
     stopVoice();
+    markDemoInteracted(next);
     const nextLesson = SUBJECT_LESSONS[next];
     setSubject(next);
     setSceneId(2);
@@ -917,7 +920,11 @@ export const VisualTutorShowcase: React.FC = () => {
   // RENDER
   // ---------------------------------------------------------------------------
   return (
-    <div className="vts-shell" id="visual-studio-preview">
+    <div
+      className="vts-shell"
+      id="visual-studio-preview"
+      onPointerDown={() => markDemoInteracted(subject)}
+    >
       {/* 1. Studio Window Header: Subject Lesson Tabs + Source PDF + Visual / Ask Live */}
       <div className="vts-chrome">
         <div className="vts-subject-tabs" role="tablist" aria-label="Choose a live visual lesson">
@@ -1520,10 +1527,14 @@ export const VisualTutorShowcase: React.FC = () => {
                   ))}
                 </div>
 
-                <a href="https://app.mylucid.space/learn" className="vts-player-try">
-                  <span>Try with your own topic</span>
-                  <ArrowRight size={13} />
-                </a>
+                <button
+                  type="button"
+                  className="vts-player-try"
+                  onClick={() => openWaitlistModal({ source: 'demo_stage', demoSubject: subject })}
+                >
+                  <span>Request access for your topic</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </button>
               </div>
             )}
           </>
@@ -1597,10 +1608,16 @@ export const VisualTutorShowcase: React.FC = () => {
                 <p>{currentLiveQA.answer}</p>
               </motion.div>
 
-              <a href="https://app.mylucid.space/learn" className="vts-live__cta">
-                <span>Try it with your own notes</span>
-                <ArrowRight size={14} />
-              </a>
+              <button
+                type="button"
+                className="vts-live__cta"
+                onClick={() =>
+                  openWaitlistModal({ source: 'demo_live_voice', demoSubject: subject })
+                }
+              >
+                <span>Request access for your notes</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
             </div>
           </div>
         )}

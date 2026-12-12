@@ -1,0 +1,52 @@
+# Lucid $0 Waitlist Setup Guide (Google Sheets + Apps Script)
+
+This connects your `mylucid.space` waitlist to a free personal Google Sheet — **no Google Cloud Platform billing account or credit card required**.
+
+Every signup automatically:
+1. Saves immediately on Step 1 (email + silent ad UTM tags + live demo engagement).
+2. Updates the same row cleanly when the student finishes Step 2 (role, hardest subject, current workaround, and 15-min chat opt-in).
+3. Sends a plain-text welcome email from you asking what topic is stressing them out this week.
+4. Emails you immediately when a high-intent Earlyvangelist opts into a 15-minute founder chat.
+
+---
+
+## 5-Minute Setup
+
+### 1. Create the Google Sheet
+1. Go to [sheets.new](https://sheets.new) using your regular Gmail account.
+2. Name the sheet **`Lucid Waitlist & Discovery CRM`**.
+
+### 2. Paste the Apps Script
+1. In the sheet menu, click **Extensions → Apps Script**.
+2. Delete the default `function myFunction() {}` code.
+3. Copy the entire contents of [`scripts/waitlist-apps-script.gs`](./scripts/waitlist-apps-script.gs) and paste it in.
+4. Near the top of the script, check `FOUNDER_NAME` and `FOUNDER_EMAIL` (and paste a free [Cal.com](https://cal.com) or Calendly 15-min link into `BOOKING_URL` if you want one).
+5. Press **Ctrl+S / Cmd+S** to save.
+
+### 3. Deploy as a Web App
+1. Click **Deploy → New deployment** (top right).
+2. Click the gear icon next to *Select type* → choose **Web app**.
+3. Set:
+   - **Description:** `Lucid Waitlist v1`
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone`
+4. Click **Deploy** → **Authorize access** → choose your Google account → click **Advanced → Go to ... (unsafe)** → **Allow** (this warning only appears because it is your own private script).
+5. Copy the **Web app URL** (it ends in `/exec`).
+6. Quick health check: paste that URL into a browser tab — you should see `{"ok":true,"service":"lucid-waitlist","status":"ready"}`.
+
+### 4. Connect to `lucidwebsite`
+Add these environment variables to your local `.env` **and** your website hosting dashboard (e.g. Vercel / Netlify Environment Variables), then redeploy:
+
+```bash
+REACT_APP_WAITLIST_ENDPOINT=https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+
+# Optional: free Cal.com or Calendly 15-minute discovery chat link
+REACT_APP_FOUNDER_BOOKING_URL=https://cal.com/your-handle/15min
+```
+
+### 5. Track Your Ad Experiments via UTMs
+When launching ads, append UTM tags to `https://mylucid.space/` so every signup automatically logs which ad angle converted:
+
+- `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=pdf_overwhelm`
+- `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=chatgpt_walls`
+- `https://mylucid.space/?utm_source=ig&utm_campaign=val1&utm_content=exam_memory`

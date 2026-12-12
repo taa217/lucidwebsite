@@ -3,8 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowDown, ArrowRight, ChevronDown } from 'lucide-react';
 import { VisualTutorShowcase } from '../components/VisualTutorShowcase';
 import { InteractiveMoments } from '../components/InteractiveMoments';
-
-const APP_URL = 'https://app.mylucid.space/learn';
+import { WaitlistInlineForm } from '../components/WaitlistInlineForm';
+import { useWaitlist } from '../context/WaitlistContext';
 
 interface FaqItem {
   question: string;
@@ -12,6 +12,16 @@ interface FaqItem {
 }
 
 const FAQS: FaqItem[] = [
+  {
+    question: 'When will I get access — and how much does it cost?',
+    answer:
+      'We’re inviting founding learners in small cohorts each week by subject. Founding cohort access is free while we refine Lucid directly with early students — and founding members lock in our lowest early-supporter rate when we launch publicly.',
+  },
+  {
+    question: 'Why is there a waitlist right now?',
+    answer:
+      'Instead of guessing what features students need, we’re onboarding small groups closely each week so every diagram, voice walkthrough, and Reverse Review genuinely helps your toughest classes click.',
+  },
   {
     question: 'How is Lucid different from ChatGPT or YouTube?',
     answer:
@@ -26,11 +36,6 @@ const FAQS: FaqItem[] = [
     question: 'What subjects does Lucid work best for?',
     answer:
       'Calculus, physics, biology, computer science, economics, medicine, and dense readings. Lucid automatically picks the visual style that fits the topic, from live simulations to memory routes and mind maps.',
-  },
-  {
-    question: 'How much does Lucid cost?',
-    answer:
-      'Start with a 7-day trial for $1. After that, Lucid Pro is $24/month billed yearly or $30/month, and you can cancel anytime.',
   },
 ];
 
@@ -71,17 +76,12 @@ const SketchArrow = () => (
 
 export const Home: React.FC = () => {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const { openWaitlistModal } = useWaitlist();
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.25 }}
-      className="page-content"
-    >
-      {/* 1. HERO — Clear offer above the fold, human photo of success, Direct + Transitional CTA */}
-      <section className="hero-section">
+    <div className="page-content">
+      {/* 1. HERO — 5-Second Grunt Test, Human Photo of Success, Direct Inline Waitlist + Transitional Demo CTA */}
+      <section className="hero-section" id="waitlist">
         <div className="container hero-grid">
           <div className="hero-copy">
             <h1 className="hero-headline">
@@ -93,22 +93,29 @@ export const Home: React.FC = () => {
             </h1>
 
             <p className="hero-sub">
-              Ask any question or drop in your slides. Lucid draws it out, talks you through it,
-              and helps you remember it for good.
+              Drop in your lecture slides or ask any question. Lucid draws it out, talks you
+              through it, and helps you remember it for good.
             </p>
 
-            <div className="hero-actions">
-              <a href={APP_URL} className="btn-cta-primary" id="hero-start-learning-cta">
-                <span>Get started</span>
-                <ArrowRight size={17} />
-              </a>
-              <a href="#demo" className="btn-cta-secondary" id="hero-try-demo-cta">
-                <span>Try a live lesson</span>
-                <ArrowDown size={15} />
-              </a>
+            <div className="hero-waitlist-wrap">
+              <WaitlistInlineForm
+                ctaSource="hero"
+                variant="hero"
+                inputId="hero-waitlist-email"
+                buttonId="hero-early-access-cta"
+                buttonLabel="Get early access"
+              />
             </div>
 
-            <p className="hero-note">7-day trial for $1. Cancel anytime. Works with your own PDFs.</p>
+            <div className="hero-secondary-row">
+              <p className="hero-note">
+                Free founding access · Opening small subject batches weekly.
+              </p>
+              <a href="#demo" className="hero-demo-link" id="hero-try-demo-cta">
+                <span>Try a live lesson right now</span>
+                <ArrowDown size={14} aria-hidden="true" />
+              </a>
+            </div>
           </div>
 
           <div className="hero-media">
@@ -205,42 +212,47 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. THE 3-STEP PLAN — Simple, safe, human */}
+      {/* 5. THE 3-STEP PLAN — Honest, clear Early Access path */}
       <section className="section section-tinted" id="how-it-works">
         <div className="container">
           <div className="section-head centered compact">
-            <h2 className="section-heading">Start in under a minute.</h2>
+            <h2 className="section-heading">How early access works.</h2>
           </div>
 
           <div className="plan-row">
             <div className="plan-item">
               <span className="plan-num">1</span>
-              <h3>Ask or drop a PDF</h3>
-              <p>Bring any tough topic, reading, or slide deck.</p>
+              <h3>Join the founding list</h3>
+              <p>Drop your email and tell us the toughest subject or exam on your plate.</p>
             </div>
 
             <SketchArrow />
 
             <div className="plan-item">
               <span className="plan-num">2</span>
-              <h3>See it &amp; talk it out</h3>
-              <p>Explore the live visual or interrupt by voice.</p>
+              <h3>Get your cohort invite</h3>
+              <p>We unlock small batches weekly by subject so every lesson fits your coursework.</p>
             </div>
 
             <SketchArrow />
 
             <div className="plan-item">
               <span className="plan-num">3</span>
-              <h3>Lock it in</h3>
-              <p>Finish with a 60-second Reverse Review.</p>
+              <h3>Drop your slides &amp; watch it click</h3>
+              <p>Explore live visuals, talk it out loud, and lock it in with Reverse Review.</p>
             </div>
           </div>
 
           <div className="plan-cta">
-            <a href={APP_URL} className="btn-cta-primary" id="plan-start-learning-cta">
-              <span>Get started</span>
-              <ArrowRight size={17} />
-            </a>
+            <button
+              type="button"
+              onClick={() => openWaitlistModal({ source: 'how_it_works' })}
+              className="btn-cta-primary"
+              id="plan-early-access-cta"
+            >
+              <span>Join early access</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </button>
           </div>
         </div>
       </section>
@@ -263,8 +275,8 @@ export const Home: React.FC = () => {
             <p className="story-body">
               Studying doesn’t have to eat your whole week. Lucid turns hard subjects like calculus,
               biology, coding, economics, or your own class notes into narrated visual lessons you
-              can play with and talk through out loud. Try it for 7 days for $1, and cancel anytime
-              if it’s not for you.
+              can play with and talk through out loud. Join the founding cohort for free early
+              access and help shape how Lucid teaches your hardest classes.
             </p>
 
             <div className="shift-rows">
@@ -286,10 +298,15 @@ export const Home: React.FC = () => {
             </div>
 
             <div className="story-cta">
-              <a href={APP_URL} className="btn-cta-primary" id="success-start-learning-cta">
-                <span>Get started</span>
-                <ArrowRight size={17} />
-              </a>
+              <button
+                type="button"
+                onClick={() => openWaitlistModal({ source: 'success_section' })}
+                className="btn-cta-primary"
+                id="success-early-access-cta"
+              >
+                <span>Join early access</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </button>
             </div>
           </div>
         </div>
@@ -336,19 +353,27 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* CLOSING INVITATION */}
+      {/* CLOSING INVITATION — Embedded Inline Waitlist inside Obsidian Card */}
       <section className="section-close">
         <div className="container">
           <div className="close-card">
             <h2>Bring your hardest topic. Watch it click.</h2>
-            <p>Try Lucid for 7 days for $1. Cancel anytime.</p>
-            <a href={APP_URL} className="btn-cta-primary on-dark" id="final-start-learning-cta">
-              <span>Get started</span>
-              <ArrowRight size={17} />
-            </a>
+            <p>
+              Join the founding cohort for free early access — we invite new students weekly by
+              subject.
+            </p>
+            <div className="close-waitlist-wrap">
+              <WaitlistInlineForm
+                ctaSource="closing_card"
+                variant="dark"
+                inputId="closing-waitlist-email"
+                buttonId="final-early-access-cta"
+                buttonLabel="Join early access"
+              />
+            </div>
           </div>
         </div>
       </section>
-    </motion.div>
+    </div>
   );
 };
