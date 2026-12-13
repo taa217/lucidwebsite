@@ -1,25 +1,25 @@
 import React, { useEffect, useRef } from 'react';
+import { MASTER_CUES } from './generatedTimeline';
 import {
   BACKWARDS_ORDER,
   MEMORY_COMPARTMENTS,
   STAGE_H,
   STAGE_W,
   WIDE_CAMERA,
+  getActiveStopIndexAtTime,
   type LessonPhase,
 } from './lessonData';
+import { cinemaSfx } from './soundEffects';
 
 export interface CinematicCarCanvasProps {
   phase: LessonPhase;
-  stepIdx: number;
-  recallPos: number;
+  /** Mutable ref holding exact continuous video playback timestamp in seconds [0..80.287] */
+  videoTimeRef: React.MutableRefObject<number>;
   isPlaying: boolean;
-  /** Mutable ref holding normalized progress [0..1] of the current clip (updated at 60fps without React re-renders) */
-  clipProgressRef: React.MutableRefObject<number>;
-  /** Map of compartment id (1..5) -> whether answered during backwards recall */
+  soundEnabled: boolean;
+  recallPos: number;
   recallAnswers: Record<number, boolean>;
-  /** Whether the currently tested recall compartment has just been answered */
   recallRevealed: boolean;
-  /** Optional click handler to jump to a compartment pin (0..4) */
   onSelectCompartment?: (index: number) => void;
 }
 
@@ -33,7 +33,16 @@ interface Particle {
   size: number;
   color: string;
   gravity: number;
-  kind: 'water' | 'spark' | 'berry' | 'dust' | 'confetti' | 'lift';
+  kind: 'water' | 'spark' | 'berry' | 'dust' | 'confetti' | 'lift' | 'shard';
+}
+
+interface Shockwave {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
+  color: string;
 }
 
 interface AmbientMote {
@@ -60,6 +69,11 @@ function clamp(v: number, min: number, max: number): number {
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function easeOutCubic(t: number): number {
+  const x = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - x, 3);
 }
 
 function easeOutBack(t: number): number {
@@ -89,10 +103,10 @@ function drawRoundedRect(
 
 export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
   phase,
-  stepIdx,
-  recallPos,
+  videoTimeRef,
   isPlaying,
-  clipProgressRef,
+  soundEnabled,
+  recallPos,
   recallAnswers,
   recallRevealed,
   onSelectCompartment,
@@ -100,12 +114,11 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Mirror latest React props into a single ref so the 60fps loop never restarts or causes re-renders
   const stateRef = useRef({
     phase,
-    stepIdx,
-    recallPos,
     isPlaying,
+    soundEnabled,
+    recallPos,
     recallAnswers,
     recallRevealed,
   });
@@ -113,42 +126,44 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
   useEffect(() => {
     stateRef.current = {
       phase,
-      stepIdx,
-      recallPos,
       isPlaying,
+      soundEnabled,
+      recallPos,
       recallAnswers,
       recallRevealed,
     };
-  }, [phase, stepIdx, recallPos, isPlaying, recallAnswers, recallRevealed]);
+  }, [phase, isPlaying, soundEnabled, recallPos, recallAnswers, recallRevealed]);
 
-  // Persistent mutable physics/camera engine state
+  // Persistent zero-allocation mutable physics/camera engine state
   const engineRef = useRef({
     camX: WIDE_CAMERA.x,
     camY: WIDE_CAMERA.y,
     camZoom: WIDE_CAMERA.zoom,
     shake: 0,
+    screenFlash: 0,
     hoodAngle: 0,
     frontLift: 0,
     trunkAngle: 0,
     xrayAlpha: 0,
-    sceneTime: 0,
+    wheelAngle: 0,
     globalTime: 0,
-    lastSceneKey: '',
+    prevVideoTime: -1,
     lastRecallRevealKey: '',
     hoveredPin: -1,
     particles: [] as Particle[],
-    motes: Array.from({ length: 28 }, () => ({
+    shockwaves: [] as Shockwave[],
+    motes: Array.from({ length: 34 }, () => ({
       x: Math.random() * STAGE_W,
-      y: Math.random() * (STAGE_H - 90),
-      vx: (Math.random() - 0.5) * 14,
-      vy: -4 - Math.random() * 10,
-      r: 0.9 + Math.random() * 1.8,
-      alpha: 0.12 + Math.random() * 0.25,
+      y: Math.random() * (STAGE_H - 120),
+      vx: (Math.random() - 0.5) * 16,
+      vy: -5 - Math.random() * 11,
+      r: 0.9 + Math.random() * 1.9,
+      alpha: 0.14 + Math.random() * 0.28,
     })) as AmbientMote[],
     drips: [
-      { x: -18, y: -6, len: 0, maxLen: 36, speed: 14, w: 4.5 },
-      { x: -4, y: -12, len: 0, maxLen: 46, speed: 18, w: 5.5 },
-      { x: 11, y: -8, len: 0, maxLen: 32, speed: 12, w: 4 },
+      { x: -18, y: -6, len: 0, maxLen: 38, speed: 14, w: 4.5 },
+      { x: -4, y: -12, len: 0, maxLen: 48, speed: 18, w: 5.5 },
+      { x: 11, y: -8, len: 0, maxLen: 34, speed: 12, w: 4 },
       { x: 23, y: -2, len: 0, maxLen: 26, speed: 11, w: 3.5 },
     ] as Drip[],
   });
@@ -175,7 +190,7 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
     let rafId = 0;
     let lastTs = 0;
 
-    // Retina DPR sync (capped at 2x for 60fps efficiency on mobile & 4K screens)
+    // Retina DPR sync capped at 2x for 60fps efficiency on mobile & 4K displays
     const resize = () => {
       const rect = container.getBoundingClientRect();
       const width = Math.max(300, Math.round(rect.width || STAGE_W));
@@ -188,7 +203,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
     };
 
     resize();
-
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     resizeObserver?.observe(container);
@@ -215,104 +229,120 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // Helper: spawn particles capped at 150 for guaranteed smooth 60fps everywhere
     const spawnParticle = (p: Particle) => {
       const pool = engineRef.current.particles;
-      if (pool.length >= 150) {
-        pool.shift();
-      }
+      if (pool.length >= 180) pool.shift();
       pool.push(p);
     };
 
-    const spawnCelebrationBurst = (cx: number, cy: number, accent: string) => {
-      const colors = [accent, '#2DD4BF', '#F8FAFC', '#FCD34D', '#34D399'];
-      for (let i = 0; i < 28; i += 1) {
-        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.25;
-        const speed = 90 + Math.random() * 190;
+    const spawnShockwave = (x: number, y: number, maxR: number, color: string) => {
+      engineRef.current.shockwaves.push({ x, y, r: 8, maxR, alpha: 0.9, color });
+    };
+
+    const spawnBurst = (cx: number, cy: number, color: string, count = 24, kind: Particle['kind'] = 'spark') => {
+      if (prefersReducedMotion) return;
+      for (let i = 0; i < count; i += 1) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+        const spd = 75 + Math.random() * 185;
         spawnParticle({
           x: cx,
           y: cy,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 60,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 45,
           life: 0,
-          maxLife: 0.75 + Math.random() * 0.5,
-          size: 2.5 + Math.random() * 3.5,
-          color: colors[i % colors.length],
-          gravity: 260,
-          kind: 'confetti',
+          maxLife: 0.55 + Math.random() * 0.45,
+          size: 2.2 + Math.random() * 3.4,
+          color: i % 3 === 0 ? '#FFFFFF' : color,
+          gravity: kind === 'confetti' ? 240 : 190,
+          kind,
         });
       }
     };
 
-    // Draw the Studio Lighting, Perspective Floor Grid & Ambient Particles
+    // Studio Backdrop + Perspective Highway + Speed Lines
     const drawStudioBackdrop = (
       c: CanvasRenderingContext2D,
       glowRgb: string,
       spotlightX: number,
       spotlightY: number,
       t: number,
+      roadSpeed: number,
     ) => {
-      // Base deep midnight gradient
       const bgGrad = c.createRadialGradient(
         spotlightX,
-        spotlightY - 20,
+        spotlightY - 24,
         24,
         STAGE_W * 0.5,
-        STAGE_H * 0.5,
+        STAGE_H * 0.45,
         STAGE_W * 0.72,
       );
-      bgGrad.addColorStop(0, `rgba(${glowRgb}, 0.22)`);
-      bgGrad.addColorStop(0.42, '#101A2F');
-      bgGrad.addColorStop(1, '#080D18');
+      bgGrad.addColorStop(0, `rgba(${glowRgb}, 0.24)`);
+      bgGrad.addColorStop(0.42, '#0F192E');
+      bgGrad.addColorStop(1, '#070B15');
       c.fillStyle = bgGrad;
       c.fillRect(0, 0, STAGE_W, STAGE_H);
 
-      // Subtle horizon glow band
-      const horizonY = 326;
-      const horizGrad = c.createLinearGradient(0, horizonY - 30, 0, STAGE_H);
+      const horizonY = 318;
+      const horizGrad = c.createLinearGradient(0, horizonY - 34, 0, STAGE_H);
       horizGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
-      horizGrad.addColorStop(0.22, `rgba(${glowRgb}, 0.11)`);
-      horizGrad.addColorStop(0.26, 'rgba(12, 20, 36, 0.92)');
-      horizGrad.addColorStop(1, '#060A13');
+      horizGrad.addColorStop(0.2, `rgba(${glowRgb}, 0.13)`);
+      horizGrad.addColorStop(0.24, 'rgba(10, 17, 32, 0.94)');
+      horizGrad.addColorStop(1, '#050811');
       c.fillStyle = horizGrad;
-      c.fillRect(0, horizonY - 30, STAGE_W, STAGE_H - horizonY + 30);
+      c.fillRect(0, horizonY - 34, STAGE_W, STAGE_H - horizonY + 34);
 
-      // Perspective studio grid on the floor
+      // Perspective highway grid
       c.save();
-      c.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      c.strokeStyle = 'rgba(148, 163, 184, 0.085)';
       c.lineWidth = 1;
       for (let i = 0; i <= 5; i += 1) {
-        const y = horizonY + Math.pow(i / 5, 1.6) * (STAGE_H - horizonY);
+        const y = horizonY + Math.pow(i / 5, 1.55) * (STAGE_H - horizonY);
         c.beginPath();
         c.moveTo(0, y);
         c.lineTo(STAGE_W, y);
         c.stroke();
       }
       const vanishX = STAGE_W * 0.5;
-      for (let i = -8; i <= 8; i += 1) {
+      const gridShift = roadSpeed > 0.01 ? ((t * 14 * roadSpeed) % 1) : 0;
+      for (let i = -9; i <= 9; i += 1) {
+        const offset = i + gridShift;
         c.beginPath();
-        c.moveTo(vanishX + i * 44, horizonY);
-        c.lineTo(vanishX + i * 155, STAGE_H + 10);
+        c.moveTo(vanishX + offset * 42, horizonY);
+        c.lineTo(vanishX + offset * 165, STAGE_H + 10);
         c.stroke();
       }
 
+      // Dynamic motion speed streaks during car arrival or whip camera pans
+      if (roadSpeed > 0.05 && !prefersReducedMotion) {
+        c.strokeStyle = `rgba(45, 212, 191, ${0.26 * roadSpeed})`;
+        c.lineWidth = 1.6;
+        for (let i = 0; i < 12; i += 1) {
+          const sx = ((t * 920 * roadSpeed + i * 137) % (STAGE_W + 240)) - 120;
+          const sy = 90 + (i * 23) % 210;
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.lineTo(sx + 65 + (i % 3) * 35, sy);
+          c.stroke();
+        }
+      }
+
       // Crisp studio floor line
-      const lineGrad = c.createLinearGradient(80, horizonY, STAGE_W - 80, horizonY);
+      const lineGrad = c.createLinearGradient(60, horizonY, STAGE_W - 60, horizonY);
       lineGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
-      lineGrad.addColorStop(0.5, `rgba(${glowRgb}, 0.45)`);
+      lineGrad.addColorStop(0.5, `rgba(${glowRgb}, 0.52)`);
       lineGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
       c.strokeStyle = lineGrad;
-      c.lineWidth = 1.5;
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(60, horizonY);
-      c.lineTo(STAGE_W - 60, horizonY);
+      c.moveTo(50, horizonY);
+      c.lineTo(STAGE_W - 50, horizonY);
       c.stroke();
 
       // Ambient drifting studio dust motes
       const motes = engineRef.current.motes;
       for (let i = 0; i < motes.length; i += 1) {
         const m = motes[i];
-        const pulse = 0.65 + 0.35 * Math.sin(t * 1.8 + i);
+        const pulse = 0.65 + 0.35 * Math.sin(t * 2 + i);
         c.fillStyle = `rgba(226, 232, 240, ${m.alpha * pulse})`;
         c.beginPath();
         c.arc(m.x, m.y, m.r, 0, Math.PI * 2);
@@ -321,12 +351,193 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.restore();
     };
 
-    // Draw a stylized luxury wheel with spinning/metallic spokes
+    // =========================================================================
+    // ACT 1 — SCENE 0: THE BORING TEXTBOOK LIST SHATTERING INTO "START SEEING"
+    // =========================================================================
+    const drawAct1Opening = (c: CanvasRenderingContext2D, vt: number, t: number) => {
+      const stopReadingT = MASTER_CUES.stopReading;
+      const carRevealT = MASTER_CUES.carReveal;
+
+      // Phase 0A: Boring study list -> blurring & blanking out (0s -> stopReadingT)
+      if (vt < stopReadingT + 0.55) {
+        const fadeOut = vt > stopReadingT ? 1 - clamp((vt - stopReadingT) / 0.42, 0, 1) : 1;
+        const blankOut = clamp((vt - 2.2) / 1.7, 0, 1);
+        const enter = easeOutCubic(clamp(vt / 0.55, 0, 1));
+
+        c.save();
+        c.globalAlpha = fadeOut * enter;
+        const jitterX = blankOut > 0.1 && !prefersReducedMotion ? (Math.random() - 0.5) * 4 * blankOut : 0;
+        const scale = lerp(0.94, 1.04, enter) + (1 - fadeOut) * 0.25;
+        c.translate(STAGE_W * 0.5 + jitterX, 206);
+        c.scale(scale, scale);
+
+        // Dark textbook sheet card
+        const pw = 450;
+        const ph = 268;
+        drawRoundedRect(c, -pw / 2, -ph / 2, pw, ph, 18);
+        c.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        c.shadowColor = blankOut > 0.25 ? 'rgba(251, 113, 133, 0.35)' : 'rgba(0, 0, 0, 0.55)';
+        c.shadowBlur = 32;
+        c.fill();
+        c.lineWidth = 1.6;
+        c.strokeStyle = blankOut > 0.25 ? 'rgba(251, 113, 133, 0.65)' : 'rgba(148, 163, 184, 0.28)';
+        c.stroke();
+        c.shadowBlur = 0;
+
+        // Top doc header
+        c.fillStyle = blankOut > 0.3 ? '#FB7185' : '#94A3B8';
+        c.font = '700 11.5px "JetBrains Mono", monospace';
+        c.textAlign = 'left';
+        c.fillText(
+          blankOut > 0.35 ? 'EXAM DAY · MEMORY BLANKING OUT...' : 'CHEMISTRY_CH4_NOTES.PDF · PAGE 42',
+          -pw / 2 + 24,
+          -ph / 2 + 28,
+        );
+
+        // Animated nervous highlighter sweeping down the 5 dry rows
+        const hlIdx = Math.floor((vt * 2.4) % 5);
+        for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
+          const rowY = -ph / 2 + 64 + i * 38;
+          const comp = MEMORY_COMPARTMENTS[i];
+          if (i === hlIdx && blankOut < 0.7) {
+            drawRoundedRect(c, -pw / 2 + 20, rowY - 14, pw - 40, 28, 6);
+            c.fillStyle = 'rgba(251, 113, 133, 0.14)';
+            c.fill();
+          }
+
+          // Fading / scrambling text as student blanks out!
+          const vanish = clamp(blankOut * 1.4 - i * 0.12, 0, 1);
+          c.fillStyle = `rgba(226, 232, 240, ${lerp(0.88, 0.16, vanish)})`;
+          c.font = '600 15px "Inter", sans-serif';
+          const label =
+            vanish > 0.65
+              ? `${comp.id}.  ? ? ? ? ? ? ?`
+              : `${comp.id}.  ${comp.element} (${comp.symbol}) — atomic mass & valence notes...`;
+          c.fillText(label, -pw / 2 + 28, rowY + 4);
+        }
+        c.restore();
+      }
+
+      // Phase 0B: "STOP READING -> START SEEING" Kinetic Typography + 5 Orbiting Neon Orbs (stopReadingT -> carRevealT)
+      if (vt >= stopReadingT && vt < carRevealT + 0.45) {
+        const localT = vt - stopReadingT;
+        const fadeIn = easeOutCubic(clamp(localT / 0.35, 0, 1));
+        const fadeOut = vt > carRevealT - 0.35 ? 1 - clamp((vt - (carRevealT - 0.35)) / 0.55, 0, 1) : 1;
+        const alpha = fadeIn * fadeOut;
+
+        c.save();
+        c.globalAlpha = alpha;
+
+        // 5 luminous element orbs swirling dynamically in a vibrant orbital ribbon
+        for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
+          const comp = MEMORY_COMPARTMENTS[i];
+          const ang = t * 2.4 + (i * Math.PI * 2) / 5;
+          const ox = STAGE_W * 0.5 + Math.cos(ang) * (250 + Math.sin(t * 3 + i) * 18);
+          const oy = 198 + Math.sin(ang) * 92;
+
+          // Comet glow trail
+          const orbGrad = c.createRadialGradient(ox, oy, 2, ox, oy, 28);
+          orbGrad.addColorStop(0, '#FFFFFF');
+          orbGrad.addColorStop(0.3, comp.accent);
+          orbGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          c.fillStyle = orbGrad;
+          c.beginPath();
+          c.arc(ox, oy, 28, 0, Math.PI * 2);
+          c.fill();
+
+          c.fillStyle = '#06151A';
+          c.font = '800 11px "Plus Jakarta Sans", sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText(comp.symbol, ox, oy + 0.5);
+        }
+
+        // Bold Apple-style kinetic typography centerpiece
+        const line1Pop = easeOutBack(clamp(localT / 0.45, 0, 1));
+        const line2Pop = easeOutBack(clamp((localT - 1.25) / 0.48, 0, 1));
+
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+
+        c.save();
+        c.translate(STAGE_W * 0.5, 166);
+        c.scale(line1Pop, line1Pop);
+        c.fillStyle = '#94A3B8';
+        c.font = '800 32px "Plus Jakarta Sans", sans-serif';
+        c.fillText('STOP READING.', 0, 0);
+        // Animated coral strike-through slashing across "STOP READING."
+        const slash = easeOutCubic(clamp((localT - 0.8) / 0.35, 0, 1));
+        if (slash > 0.01) {
+          c.strokeStyle = '#FB7185';
+          c.lineWidth = 4;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(-132, 0);
+          c.lineTo(-132 + 264 * slash, 0);
+          c.stroke();
+        }
+        c.restore();
+
+        if (line2Pop > 0.01) {
+          c.save();
+          c.translate(STAGE_W * 0.5, 226);
+          c.scale(line2Pop, line2Pop);
+          c.shadowColor = 'rgba(45, 212, 191, 0.55)';
+          c.shadowBlur = 28;
+          c.fillStyle = '#2DD4BF';
+          c.font = '800 54px "Plus Jakarta Sans", sans-serif';
+          c.fillText('START SEEING.', 0, 0);
+          c.restore();
+        }
+
+        c.restore();
+      }
+    };
+
+    // Draw flying neon orbs docking into the 5 car compartments during Car Reveal (10.8s -> 17.5s)
+    const drawOrbDockingSequence = (c: CanvasRenderingContext2D, vt: number) => {
+      const dockStart = MASTER_CUES.carReveal + 2.3; // right as car brakes to a stop
+      if (vt < dockStart || vt > MASTER_CUES.stop1Start + 0.2) return;
+
+      for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
+        const comp = MEMORY_COMPARTMENTS[i];
+        const orbT = clamp((vt - (dockStart + i * 0.72)) / 0.78, 0, 1);
+        if (orbT <= 0 || orbT >= 1) continue;
+
+        const eased = easeOutCubic(orbT);
+        const startX = 160 + i * 160;
+        const startY = 36;
+        const ctrlX = (startX + comp.pinX) * 0.5 + (i % 2 === 0 ? -40 : 40);
+        const ctrlY = 100;
+        const x = (1 - eased) * (1 - eased) * startX + 2 * (1 - eased) * eased * ctrlX + eased * eased * comp.pinX;
+        const y = (1 - eased) * (1 - eased) * startY + 2 * (1 - eased) * eased * ctrlY + eased * eased * comp.pinY;
+
+        c.save();
+        const grad = c.createRadialGradient(x, y, 2, x, y, 24);
+        grad.addColorStop(0, '#FFFFFF');
+        grad.addColorStop(0.35, comp.accent);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = grad;
+        c.beginPath();
+        c.arc(x, y, 24, 0, Math.PI * 2);
+        c.fill();
+
+        // Glowing arc trail behind orb
+        c.strokeStyle = `rgba(${comp.glowRgb}, ${(1 - orbT) * 0.65})`;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(startX, startY);
+        c.quadraticCurveTo(ctrlX, ctrlY, x, y);
+        c.stroke();
+        c.restore();
+      }
+    };
+
+    // Draw luxury alloy wheel
     const drawWheel = (c: CanvasRenderingContext2D, cx: number, cy: number, radius: number, rot: number) => {
       c.save();
       c.translate(cx, cy);
 
-      // Tire outer
       c.beginPath();
       c.arc(0, 0, radius, 0, Math.PI * 2);
       const tireGrad = c.createRadialGradient(-6, -8, 6, 0, 0, radius);
@@ -339,7 +550,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.strokeStyle = 'rgba(255,255,255,0.16)';
       c.stroke();
 
-      // Alloy rim
       const rimR = radius * 0.62;
       c.beginPath();
       c.arc(0, 0, rimR, 0, Math.PI * 2);
@@ -349,7 +559,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
       c.stroke();
 
-      // 5 twin-spokes
       c.rotate(rot);
       for (let i = 0; i < 5; i += 1) {
         c.save();
@@ -365,7 +574,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.restore();
       }
 
-      // Teal caliper & center hub
       c.beginPath();
       c.arc(0, 0, 7, 0, Math.PI * 2);
       c.fillStyle = '#2DD4BF';
@@ -374,22 +582,24 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.arc(0, 0, 3, 0, Math.PI * 2);
       c.fillStyle = '#06211F';
       c.fill();
-
       c.restore();
     };
 
-    // Draw the Mechanically Articulated Lucid Fastback Car
+    // Draw Mechanically Articulated Lucid Fastback Car (with dynamic driving entrance & brake-dip!)
     const drawCar = (
       c: CanvasRenderingContext2D,
       hoodAngle: number,
       frontLift: number,
       trunkAngle: number,
+      wheelRot: number,
+      brakeGlow: number,
+      brakeDip: number,
       t: number,
       activeId: number,
     ) => {
       const groundY = 344;
 
-      // Ground contact shadow (shrinks subtly under front wheel when helium balloons lift the car!)
+      // Ground contact shadow
       c.save();
       const shadowGrad = c.createRadialGradient(480, groundY + 4, 40, 480, groundY + 4, 340);
       shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
@@ -400,105 +610,92 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.ellipse(480, groundY + 5, 336, 18, 0, 0, Math.PI * 2);
       c.fill();
 
-      // Subtle teal underglow strip
       const glowGrad = c.createLinearGradient(200, groundY, 760, groundY);
       glowGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
-      glowGrad.addColorStop(0.5, 'rgba(45, 212, 191, 0.2)');
+      glowGrad.addColorStop(0.5, 'rgba(45, 212, 191, 0.24)');
       glowGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
       c.fillStyle = glowGrad;
       c.fillRect(210, groundY - 1, 540, 4);
       c.restore();
 
-      // Pivot the car body around the rear axle (676, 316) so helium balloons smoothly lift the front!
       c.save();
       const rearAxleX = 676;
       const rearAxleY = 316;
-      const liftRad = frontLift * 0.082; // counter-clockwise tilt lifting the nose
+      const pitchRad = frontLift * 0.082 - brakeDip * 0.025;
       c.translate(rearAxleX, rearAxleY);
-      c.rotate(liftRad);
+      c.rotate(pitchRad);
       c.translate(-rearAxleX, -rearAxleY);
 
-      // Headlight volumetric cone projecting left
+      // Headlight volumetric beam
       c.save();
-      const beamGrad = c.createLinearGradient(184, 274, 24, 290);
-      beamGrad.addColorStop(0, 'rgba(253, 230, 138, 0.32)');
-      beamGrad.addColorStop(0.6, 'rgba(253, 230, 138, 0.07)');
+      const beamGrad = c.createLinearGradient(184, 274, 16, 290);
+      beamGrad.addColorStop(0, 'rgba(253, 230, 138, 0.38)');
+      beamGrad.addColorStop(0.55, 'rgba(253, 230, 138, 0.09)');
       beamGrad.addColorStop(1, 'rgba(253, 230, 138, 0)');
       c.fillStyle = beamGrad;
       c.beginPath();
       c.moveTo(186, 266);
-      c.lineTo(28, 226);
-      c.lineTo(28, 332);
+      c.lineTo(18, 220);
+      c.lineTo(18, 334);
       c.lineTo(186, 286);
       c.closePath();
       c.fill();
       c.restore();
 
-      // Main sculpted fastback chassis
+      // Main sculpted chassis
       c.save();
       const bodyGrad = c.createLinearGradient(170, 165, 790, 330);
-      bodyGrad.addColorStop(0, '#243552');
-      bodyGrad.addColorStop(0.35, '#192740');
+      bodyGrad.addColorStop(0, '#263856');
+      bodyGrad.addColorStop(0.35, '#1B2A45');
       bodyGrad.addColorStop(0.7, '#132036');
       bodyGrad.addColorStop(1, '#0F1A2E');
 
       c.beginPath();
-      // Start front bumper bottom
       c.moveTo(186, 314);
-      // Front chin + grille curve
       c.quadraticCurveTo(166, 312, 168, 286);
       c.quadraticCurveTo(172, 256, 204, 246);
-      // Hood deck line (under hinged hood)
       c.lineTo(354, 224);
-      // Sweeping windshield A-pillar
       c.quadraticCurveTo(418, 168, 476, 158);
-      // Sleek coupe roofline
       c.lineTo(598, 158);
-      // Fastback rear glass slope
       c.quadraticCurveTo(654, 162, 704, 212);
-      // Rear trunk deck (under hinged trunk lid)
       c.lineTo(768, 226);
       c.quadraticCurveTo(790, 234, 792, 268);
       c.quadraticCurveTo(794, 306, 768, 314);
-      // Bottom sill line
       c.lineTo(186, 314);
       c.closePath();
 
       c.fillStyle = bodyGrad;
       c.fill();
       c.lineWidth = 2.2;
-      c.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+      c.strokeStyle = 'rgba(226, 232, 240, 0.26)';
       c.stroke();
 
-      // Animated studio rim-light reflection sweeping gently across chassis
       c.clip();
-      const sweepX = ((t * 110) % 1080) - 180;
-      const sweepGrad = c.createLinearGradient(sweepX - 90, 140, sweepX + 90, 320);
+      const sweepX = ((t * 125) % 1080) - 180;
+      const sweepGrad = c.createLinearGradient(sweepX - 95, 140, sweepX + 95, 320);
       sweepGrad.addColorStop(0, 'rgba(255,255,255,0)');
-      sweepGrad.addColorStop(0.5, 'rgba(45, 212, 191, 0.11)');
+      sweepGrad.addColorStop(0.5, 'rgba(45, 212, 191, 0.13)');
       sweepGrad.addColorStop(1, 'rgba(255,255,255,0)');
       c.fillStyle = sweepGrad;
       c.fillRect(150, 145, 660, 180);
 
-      // Character shoulder crease line
       c.beginPath();
       c.moveTo(214, 268);
       c.quadraticCurveTo(465, 248, 774, 256);
-      c.strokeStyle = 'rgba(255,255,255,0.12)';
+      c.strokeStyle = 'rgba(255,255,255,0.13)';
       c.lineWidth = 2;
       c.stroke();
       c.restore();
 
-      // Front Grille Recess (#1)
+      // Front Grille (#1)
       c.save();
       drawRoundedRect(c, 168, 282, 34, 24, 6);
       c.fillStyle = '#090F1B';
       c.fill();
-      c.strokeStyle = activeId === 1 ? 'rgba(251, 113, 133, 0.85)' : 'rgba(148, 163, 184, 0.28)';
+      c.strokeStyle = activeId === 1 ? 'rgba(251, 113, 133, 0.9)' : 'rgba(148, 163, 184, 0.3)';
       c.lineWidth = 1.6;
       c.stroke();
-      // Horizontal grille slats
-      c.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      c.strokeStyle = 'rgba(148, 163, 184, 0.26)';
       c.lineWidth = 1.2;
       for (let sy = 288; sy <= 300; sy += 6) {
         c.beginPath();
@@ -508,21 +705,20 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       }
       c.restore();
 
-      // Articulated Front Hood Panel (#2) — hinges upward around (354, 224)
+      // Articulated Hood (#2)
       c.save();
       if (hoodAngle > 0.02) {
-        // Reveal warm teal engine bay glow underneath
         c.beginPath();
         c.moveTo(206, 246);
         c.lineTo(354, 224);
         c.lineTo(354, 248);
         c.lineTo(206, 256);
         c.closePath();
-        c.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        c.fillStyle = 'rgba(56, 189, 248, 0.24)';
         c.fill();
       }
       c.translate(354, 224);
-      c.rotate(hoodAngle); // positive rotates front-left end UP!
+      c.rotate(hoodAngle);
       c.beginPath();
       c.moveTo(0, 0);
       c.lineTo(-152, 22);
@@ -534,15 +730,14 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       hoodGrad.addColorStop(1, '#1E314F');
       c.fillStyle = hoodGrad;
       c.fill();
-      c.strokeStyle = activeId === 2 ? 'rgba(56, 189, 248, 0.9)' : 'rgba(226, 232, 240, 0.35)';
+      c.strokeStyle = activeId === 2 ? 'rgba(56, 189, 248, 0.95)' : 'rgba(226, 232, 240, 0.35)';
       c.lineWidth = 1.8;
       c.stroke();
       c.restore();
 
-      // Articulated Rear Trunk Lid (#5) — hinges upward around (692, 212)
+      // Articulated Rear Trunk (#5)
       c.save();
       if (trunkAngle > 0.02) {
-        // Reveal dark trunk interior cavity
         c.beginPath();
         c.moveTo(692, 212);
         c.lineTo(772, 228);
@@ -553,7 +748,7 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.fill();
       }
       c.translate(692, 212);
-      c.rotate(-trunkAngle); // negative rotates rear-right lid UP!
+      c.rotate(-trunkAngle);
       c.beginPath();
       c.moveTo(0, 0);
       c.lineTo(80, 15);
@@ -562,14 +757,13 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.closePath();
       c.fillStyle = '#2B4063';
       c.fill();
-      c.strokeStyle = activeId === 5 ? 'rgba(52, 211, 153, 0.9)' : 'rgba(226, 232, 240, 0.35)';
+      c.strokeStyle = activeId === 5 ? 'rgba(52, 211, 153, 0.95)' : 'rgba(226, 232, 240, 0.35)';
       c.lineWidth = 1.8;
       c.stroke();
       c.restore();
 
       // Windshield & Cabin Glass (#3 & #4)
       c.save();
-      // Front Windshield glass
       c.beginPath();
       c.moveTo(372, 222);
       c.quadraticCurveTo(426, 174, 478, 166);
@@ -577,16 +771,15 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.lineTo(516, 224);
       c.closePath();
       const glassGrad = c.createLinearGradient(372, 166, 524, 224);
-      glassGrad.addColorStop(0, activeId === 3 ? 'rgba(245, 158, 11, 0.36)' : 'rgba(56, 189, 248, 0.24)');
+      glassGrad.addColorStop(0, activeId === 3 ? 'rgba(245, 158, 11, 0.42)' : 'rgba(56, 189, 248, 0.25)');
       glassGrad.addColorStop(0.55, '#0C1628');
       glassGrad.addColorStop(1, '#09101E');
       c.fillStyle = glassGrad;
       c.fill();
-      c.strokeStyle = activeId === 3 ? 'rgba(252, 211, 77, 0.85)' : 'rgba(125, 211, 252, 0.38)';
+      c.strokeStyle = activeId === 3 ? 'rgba(252, 211, 77, 0.9)' : 'rgba(125, 211, 252, 0.4)';
       c.lineWidth = 1.6;
       c.stroke();
 
-      // Rear passenger window
       c.beginPath();
       c.moveTo(534, 166);
       c.lineTo(596, 166);
@@ -599,8 +792,8 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.lineWidth = 1.4;
       c.stroke();
 
-      // Subtle steering wheel & dash silhouette inside front cabin
-      c.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      // Steering wheel silhouette
+      c.strokeStyle = 'rgba(148, 163, 184, 0.34)';
       c.lineWidth = 2.4;
       c.beginPath();
       c.moveTo(468, 222);
@@ -611,28 +804,26 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.stroke();
       c.restore();
 
-      // Crisp LED Headlight & Red Taillight
+      // LED Headlight & Reactive Brake Taillight
       c.save();
       c.fillStyle = '#FEF08A';
       c.shadowColor = '#FDE047';
-      c.shadowBlur = 14;
+      c.shadowBlur = 16;
       drawRoundedRect(c, 182, 260, 32, 9, 4);
       c.fill();
 
-      c.fillStyle = '#FB7185';
+      c.fillStyle = brakeGlow > 0.2 ? '#FF3B5C' : '#FB7185';
       c.shadowColor = '#F43F5E';
-      c.shadowBlur = 12;
+      c.shadowBlur = 12 + brakeGlow * 22;
       drawRoundedRect(c, 764, 246, 24, 10, 4);
       c.fill();
       c.restore();
 
-      // Door handle accent
       c.fillStyle = 'rgba(226, 232, 240, 0.36)';
       drawRoundedRect(c, 536, 244, 24, 4, 2);
       c.fill();
 
-      // Wheel arches cutout + Wheels
-      const wheelRot = t * 0.25;
+      // Wheel arches + Spinning Alloy Wheels
       c.fillStyle = '#060A13';
       c.beginPath();
       c.arc(286, 314, 48, Math.PI, 0);
@@ -643,49 +834,49 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
 
       drawWheel(c, 286, 314, 41, wheelRot);
       drawWheel(c, 676, 314, 41, wheelRot);
-
       c.restore();
     };
 
     // =========================================================================
-    // 5 BESPOKE MOTION GRAPHICS ANCHOR ANIMATIONS
+    // 5 BESPOKE PHYSICS-DRIVEN VISUAL ANCHORS
     // =========================================================================
 
-    // STOP 1: Red Fire Hydrant + Real Ballistic Water Spray Physics
+    // STOP 1: Fire Hydrant Slamming Down + High-Pressure Water Fountain
     const drawFireHydrantAnchor = (
       c: CanvasRenderingContext2D,
-      enterProgress: number,
+      impactElapsed: number,
       t: number,
       emitParticles: boolean,
       mini: boolean,
     ) => {
-      const pop = easeOutBack(clamp(enterProgress * 2.4, 0, 1));
-      const scale = (mini ? 0.62 : 1.0) * pop;
+      if (!mini && impactElapsed < -0.15) return;
+      const dropProgress = mini ? 1 : clamp((impactElapsed + 0.15) / 0.38, 0, 1);
+      const pop = easeOutBack(dropProgress);
+      const scale = (mini ? 0.62 : 1.0) * clamp(pop, 0.2, 1.15);
+      const dropOffsetY = mini ? 0 : (1 - easeOutCubic(dropProgress)) * -120;
       const hx = 146;
-      const hy = 292;
+      const hy = 292 + dropOffsetY;
 
-      if (emitParticles && pop > 0.7 && !prefersReducedMotion) {
-        // High-pressure water jet shooting straight into the car grille + left fountain!
+      if (emitParticles && dropProgress > 0.85 && !prefersReducedMotion) {
         for (let i = 0; i < 3; i += 1) {
           spawnParticle({
             x: hx + 20 * scale,
             y: hy - 4 * scale + (Math.random() - 0.5) * 6,
-            vx: 155 + Math.random() * 90,
-            vy: -45 - Math.random() * 65,
+            vx: 165 + Math.random() * 95,
+            vy: -48 - Math.random() * 68,
             life: 0,
             maxLife: 0.45 + Math.random() * 0.35,
-            size: 2.2 + Math.random() * 3.2,
+            size: 2.2 + Math.random() * 3.4,
             color: i === 0 ? '#E0F2FE' : '#38BDF8',
             gravity: 340,
             kind: 'water',
           });
         }
-        // Left nozzle spray
         spawnParticle({
           x: hx - 20 * scale,
           y: hy - 4 * scale,
-          vx: -115 - Math.random() * 70,
-          vy: -60 - Math.random() * 55,
+          vx: -120 - Math.random() * 75,
+          vy: -65 - Math.random() * 55,
           life: 0,
           maxLife: 0.5 + Math.random() * 0.35,
           size: 2 + Math.random() * 2.8,
@@ -697,21 +888,17 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
 
       c.save();
       c.translate(hx, hy);
-      // Pressurized vibrating wobble
-      const wobble = Math.sin(t * 28) * (mini ? 0.015 : 0.032) * pop;
+      const wobble = Math.sin(t * 28) * (mini ? 0.015 : 0.036) * dropProgress;
       c.rotate(wobble);
       c.scale(scale, scale);
 
-      // Hydrant soft glow
-      c.shadowColor = 'rgba(251, 113, 133, 0.5)';
+      c.shadowColor = 'rgba(251, 113, 133, 0.55)';
       c.shadowBlur = 18;
 
-      // Base flange
       drawRoundedRect(c, -22, 24, 44, 10, 4);
       c.fillStyle = '#9F1239';
       c.fill();
 
-      // Main cylinder body
       const bodyGrad = c.createLinearGradient(-16, -24, 18, 24);
       bodyGrad.addColorStop(0, '#FB7185');
       bodyGrad.addColorStop(0.55, '#E11D48');
@@ -720,75 +907,71 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.fillStyle = bodyGrad;
       c.fill();
 
-      // Dome cap
       c.beginPath();
       c.arc(0, -22, 17, Math.PI, 0);
       c.closePath();
       c.fillStyle = '#F43F5E';
       c.fill();
 
-      // Top nut
       drawRoundedRect(c, -5, -45, 10, 8, 3);
       c.fillStyle = '#FECDD3';
       c.fill();
 
-      // Side nozzles
       drawRoundedRect(c, -25, -11, 10, 12, 3);
       drawRoundedRect(c, 15, -11, 10, 12, 3);
       c.fillStyle = '#FDA4AF';
       c.fill();
 
-      // Center specular highlight stripe
       c.shadowBlur = 0;
       c.fillStyle = 'rgba(255,255,255,0.28)';
       drawRoundedRect(c, -9, -16, 5, 34, 2.5);
       c.fill();
 
-      // Pressurized water jet core ribbons
-      c.strokeStyle = 'rgba(125, 211, 252, 0.85)';
-      c.lineWidth = 4;
-      c.lineCap = 'round';
-      const wave = Math.sin(t * 22) * 3;
-      c.beginPath();
-      c.moveTo(24, -5);
-      c.quadraticCurveTo(42, -14 + wave, 56, -2 - wave);
-      c.stroke();
+      if (dropProgress > 0.8) {
+        c.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+        c.lineWidth = 4;
+        c.lineCap = 'round';
+        const wave = Math.sin(t * 24) * 3.5;
+        c.beginPath();
+        c.moveTo(24, -5);
+        c.quadraticCurveTo(42, -14 + wave, 58, -2 - wave);
+        c.stroke();
 
-      c.beginPath();
-      c.moveTo(-24, -5);
-      c.quadraticCurveTo(-40, -14 - wave, -52, 2 + wave);
-      c.stroke();
-
+        c.beginPath();
+        c.moveTo(-24, -5);
+        c.quadraticCurveTo(-40, -14 - wave, -54, 2 + wave);
+        c.stroke();
+      }
       c.restore();
     };
 
-    // STOP 2: 5 Iridescent Floating Helium Balloons Yanking the Car Hood Skyward
+    // STOP 2: 5 Iridescent Balloons Inflating & Lifting the Hood Skyward
     const drawHeliumBalloonsAnchor = (
       c: CanvasRenderingContext2D,
-      enterProgress: number,
+      impactElapsed: number,
       t: number,
       hoodAngle: number,
       emitParticles: boolean,
       mini: boolean,
     ) => {
-      const pop = easeOutBack(clamp(enterProgress * 2.2, 0, 1));
+      if (!mini && impactElapsed < -0.2) return;
+      const pop = mini ? 1 : easeOutBack(clamp((impactElapsed + 0.2) / 0.65, 0, 1));
       const scale = (mini ? 0.64 : 1.0) * pop;
-      // Compute actual hood latch anchor point as hood lifts open
       const hoodLen = 112;
       const anchorX = 354 - Math.cos(hoodAngle) * hoodLen;
       const anchorY = 224 - Math.sin(hoodAngle) * hoodLen + 14;
 
-      if (emitParticles && pop > 0.7 && Math.random() < 0.35 && !prefersReducedMotion) {
+      if (emitParticles && pop > 0.7 && Math.random() < 0.42 && !prefersReducedMotion) {
         spawnParticle({
-          x: anchorX + (Math.random() - 0.5) * 90,
-          y: anchorY - 20 - Math.random() * 80,
-          vx: (Math.random() - 0.5) * 16,
-          vy: -38 - Math.random() * 44,
+          x: anchorX + (Math.random() - 0.5) * 95,
+          y: anchorY - 10 - Math.random() * 75,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -46 - Math.random() * 52,
           life: 0,
           maxLife: 0.9 + Math.random() * 0.5,
-          size: 2 + Math.random() * 2.4,
+          size: 2 + Math.random() * 2.5,
           color: '#7DD3FC',
-          gravity: -15,
+          gravity: -18,
           kind: 'lift',
         });
       }
@@ -804,12 +987,11 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.save();
       for (let i = 0; i < balloons.length; i += 1) {
         const b = balloons[i];
-        const swayX = Math.sin(t * 2.4 + b.phase) * 7 * scale;
-        const bobY = Math.cos(t * 3.1 + b.phase) * 6 * scale;
+        const swayX = Math.sin(t * 2.6 + b.phase) * 7 * scale;
+        const bobY = Math.cos(t * 3.3 + b.phase) * 6 * scale;
         const bx = anchorX + b.ox * scale + swayX;
         const by = anchorY + b.oy * scale + bobY;
 
-        // Taut curved balloon string pulling from the hood latch
         c.beginPath();
         c.moveTo(anchorX, anchorY);
         c.quadraticCurveTo(
@@ -818,11 +1000,10 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
           bx,
           by + b.ry * scale,
         );
-        c.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+        c.strokeStyle = 'rgba(226, 232, 240, 0.58)';
         c.lineWidth = 1.4;
         c.stroke();
 
-        // Balloon body with glossy 3D radial highlight
         c.save();
         c.translate(bx, by);
         c.rotate(swayX * 0.012);
@@ -841,11 +1022,10 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.beginPath();
         c.ellipse(0, 0, b.rx * scale, b.ry * scale, 0, 0, Math.PI * 2);
         c.fillStyle = grad;
-        c.shadowColor = 'rgba(56, 189, 248, 0.35)';
-        c.shadowBlur = 14;
+        c.shadowColor = 'rgba(56, 189, 248, 0.38)';
+        c.shadowBlur = 15;
         c.fill();
 
-        // Knot triangle at base
         c.shadowBlur = 0;
         c.beginPath();
         c.moveTo(-4 * scale, b.ry * scale - 1);
@@ -855,7 +1035,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.fillStyle = b.c2;
         c.fill();
 
-        // Specular reflection arc
         c.beginPath();
         c.ellipse(
           -b.rx * 0.34 * scale,
@@ -866,30 +1045,33 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
           0,
           Math.PI * 2,
         );
-        c.fillStyle = 'rgba(255,255,255,0.42)';
+        c.fillStyle = 'rgba(255,255,255,0.45)';
         c.fill();
         c.restore();
       }
       c.restore();
     };
 
-    // STOP 3: Blinding Electric Light Bulb + Rotating God-Rays + Crackling Arcs
+    // STOP 3: Giant Light Bulb Snapping Onto Windshield + Blinding Electric Flash
     const drawLightBulbAnchor = (
       c: CanvasRenderingContext2D,
-      enterProgress: number,
+      impactElapsed: number,
+      flashElapsed: number,
       t: number,
       emitParticles: boolean,
       mini: boolean,
     ) => {
-      const pop = easeOutBack(clamp(enterProgress * 2.4, 0, 1));
+      if (!mini && impactElapsed < -0.15) return;
+      const pop = mini ? 1 : easeOutBack(clamp((impactElapsed + 0.15) / 0.45, 0, 1));
       const scale = (mini ? 0.62 : 1.0) * pop;
       const bx = 426;
       const by = 162;
-      const pulse = 0.85 + 0.15 * Math.sin(t * 14);
+      const ignited = mini || flashElapsed >= -0.1;
+      const pulse = ignited ? 0.9 + 0.16 * Math.sin(t * 16) : 0.45;
 
-      if (emitParticles && pop > 0.7 && Math.random() < 0.45 && !prefersReducedMotion) {
+      if (emitParticles && ignited && Math.random() < 0.5 && !prefersReducedMotion) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 70 + Math.random() * 120;
+        const spd = 80 + Math.random() * 140;
         spawnParticle({
           x: bx + Math.cos(ang) * 24 * scale,
           y: by - 10 * scale + Math.sin(ang) * 24 * scale,
@@ -897,7 +1079,7 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
           vy: Math.sin(ang) * spd,
           life: 0,
           maxLife: 0.35 + Math.random() * 0.3,
-          size: 1.8 + Math.random() * 2.2,
+          size: 1.8 + Math.random() * 2.4,
           color: '#FEF08A',
           gravity: 90,
           kind: 'spark',
@@ -908,33 +1090,33 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.translate(bx, by);
       c.scale(scale, scale);
 
-      // Volumetric golden bloom halo
-      const halo = c.createRadialGradient(0, -10, 6, 0, -10, 96 * pulse);
-      halo.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
-      halo.addColorStop(0.45, 'rgba(245, 158, 11, 0.25)');
-      halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
-      c.fillStyle = halo;
-      c.beginPath();
-      c.arc(0, -10, 96 * pulse, 0, Math.PI * 2);
-      c.fill();
-
-      // Rotating volumetric god-rays
-      c.save();
-      c.translate(0, -10);
-      c.rotate(t * 0.55);
-      for (let i = 0; i < 10; i += 1) {
-        c.rotate((Math.PI * 2) / 10);
+      if (ignited) {
+        const halo = c.createRadialGradient(0, -10, 6, 0, -10, 108 * pulse);
+        halo.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+        halo.addColorStop(0.45, 'rgba(245, 158, 11, 0.3)');
+        halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        c.fillStyle = halo;
         c.beginPath();
-        c.moveTo(0, -34);
-        c.lineTo(-5, -62 * pulse);
-        c.lineTo(5, -62 * pulse);
-        c.closePath();
-        c.fillStyle = 'rgba(254, 243, 199, 0.26)';
+        c.arc(0, -10, 108 * pulse, 0, Math.PI * 2);
         c.fill();
-      }
-      c.restore();
 
-      // Bulb glass silhouette
+        // Rotating volumetric god-rays
+        c.save();
+        c.translate(0, -10);
+        c.rotate(t * 0.65);
+        for (let i = 0; i < 12; i += 1) {
+          c.rotate((Math.PI * 2) / 12);
+          c.beginPath();
+          c.moveTo(0, -34);
+          c.lineTo(-5.5, -66 * pulse);
+          c.lineTo(5.5, -66 * pulse);
+          c.closePath();
+          c.fillStyle = 'rgba(254, 243, 199, 0.28)';
+          c.fill();
+        }
+        c.restore();
+      }
+
       c.beginPath();
       c.arc(0, -12, 26, Math.PI * 0.78, Math.PI * 2.22);
       c.quadraticCurveTo(16, 12, 13, 21);
@@ -944,14 +1126,13 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
 
       const bulbGrad = c.createRadialGradient(-6, -18, 4, 0, -8, 30);
       bulbGrad.addColorStop(0, '#FFFFFF');
-      bulbGrad.addColorStop(0.45, '#FDE047');
-      bulbGrad.addColorStop(1, '#D97706');
+      bulbGrad.addColorStop(0.45, ignited ? '#FDE047' : '#CBD5E1');
+      bulbGrad.addColorStop(1, ignited ? '#D97706' : '#64748B');
       c.fillStyle = bulbGrad;
-      c.shadowColor = '#F59E0B';
-      c.shadowBlur = 24;
+      c.shadowColor = ignited ? '#F59E0B' : 'transparent';
+      c.shadowBlur = ignited ? 28 : 0;
       c.fill();
 
-      // Glowing zigzag filament
       c.shadowBlur = 0;
       c.strokeStyle = '#FFFFFF';
       c.lineWidth = 2.4;
@@ -965,7 +1146,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.lineTo(8, 18);
       c.stroke();
 
-      // Threaded metallic screw base
       drawRoundedRect(c, -12, 22, 24, 6, 2.5);
       c.fillStyle = '#94A3B8';
       c.fill();
@@ -973,15 +1153,14 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.fillStyle = '#64748B';
       c.fill();
 
-      // Procedural crackling lightning arc around glass
-      if (!mini && Math.sin(t * 24) > -0.2) {
+      if (!mini && ignited && Math.sin(t * 26) > -0.25) {
         c.strokeStyle = '#FEF9C3';
-        c.lineWidth = 1.6;
+        c.lineWidth = 1.8;
         c.beginPath();
-        const a0 = (t * 3.2) % (Math.PI * 2);
-        for (let s = 0; s <= 4; s += 1) {
-          const ang = a0 + s * 0.35;
-          const rr = 33 + (s % 2 === 0 ? 5 : -3);
+        const a0 = (t * 3.8) % (Math.PI * 2);
+        for (let s = 0; s <= 5; s += 1) {
+          const ang = a0 + s * 0.34;
+          const rr = 34 + (s % 2 === 0 ? 6 : -3);
           const lx = Math.cos(ang) * rr;
           const ly = -10 + Math.sin(ang) * rr;
           if (s === 0) c.moveTo(lx, ly);
@@ -989,89 +1168,59 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         }
         c.stroke();
       }
-
       c.restore();
     };
 
-    // STOP 4: X-Ray Speedometer Portal + Squished Purple Berries & Viscous Drips
+    // STOP 4: X-Ray Speedometer Dial + Smashed Purple Berries + Oozing Viscous Drips
     const drawBerriesDashboardAnchor = (
       c: CanvasRenderingContext2D,
-      enterProgress: number,
+      impactElapsed: number,
       t: number,
       xrayAlpha: number,
-      emitParticles: boolean,
       mini: boolean,
     ) => {
-      const pop = easeOutBack(clamp(enterProgress * 2.2, 0, 1));
       const cx = 508;
       const cy = 208;
-      const r = mini ? 30 : 54;
+      const r = mini ? 30 : 58;
+      const splatPop = mini ? 1 : impactElapsed >= -0.1 ? easeOutBack(clamp((impactElapsed + 0.1) / 0.36, 0, 1)) : 0;
 
-      // Update oozing drips
+      // Deterministic drip length based on impactElapsed so scrubbing forward/backward works 100% accurately!
       const drips = engineRef.current.drips;
-      if (pop > 0.6) {
-        for (let i = 0; i < drips.length; i += 1) {
-          if (drips[i].len < drips[i].maxLen) {
-            drips[i].len = Math.min(drips[i].maxLen, drips[i].len + 0.38 * (drips[i].speed / 14));
-          }
-        }
-      }
-
-      if (emitParticles && enterProgress > 0.14 && enterProgress < 0.24 && !prefersReducedMotion) {
-        for (let i = 0; i < 2; i += 1) {
-          const ang = Math.random() * Math.PI * 2;
-          spawnParticle({
-            x: cx,
-            y: cy,
-            vx: Math.cos(ang) * (70 + Math.random() * 90),
-            vy: Math.sin(ang) * (70 + Math.random() * 90) - 35,
-            life: 0,
-            maxLife: 0.55 + Math.random() * 0.3,
-            size: 3 + Math.random() * 3.5,
-            color: i === 0 ? '#C084FC' : '#9333EA',
-            gravity: 240,
-            kind: 'berry',
-          });
-        }
-      }
+      const dripProgress = mini ? 1 : clamp(impactElapsed / 3.8, 0, 1);
 
       c.save();
       c.translate(cx, cy);
       c.globalAlpha = clamp(xrayAlpha, 0, 1);
 
-      // X-Ray Speedometer Circular Glass Dial
       c.beginPath();
       c.arc(0, 0, r, 0, Math.PI * 2);
       c.fillStyle = '#091122';
       c.shadowColor = 'rgba(167, 139, 250, 0.55)';
-      c.shadowBlur = 20;
+      c.shadowBlur = 22;
       c.fill();
-      c.lineWidth = 2.5;
+      c.lineWidth = 2.6;
       c.strokeStyle = '#A78BFA';
       c.stroke();
       c.shadowBlur = 0;
 
-      // Speedometer dial tick marks
-      c.save();
+      // Speedometer dial ticks
       for (let i = 0; i <= 10; i += 1) {
         const ang = Math.PI * 0.78 + (i / 10) * Math.PI * 1.44;
-        const inner = r * 0.72;
-        const outer = r * 0.88;
         c.beginPath();
-        c.moveTo(Math.cos(ang) * inner, Math.sin(ang) * inner);
-        c.lineTo(Math.cos(ang) * outer, Math.sin(ang) * outer);
-        c.strokeStyle = i >= 8 ? '#FB7185' : 'rgba(226, 232, 240, 0.55)';
+        c.moveTo(Math.cos(ang) * r * 0.72, Math.sin(ang) * r * 0.72);
+        c.lineTo(Math.cos(ang) * r * 0.88, Math.sin(ang) * r * 0.88);
+        c.strokeStyle = i >= 8 ? '#FB7185' : 'rgba(226, 232, 240, 0.58)';
         c.lineWidth = i % 2 === 0 ? 2 : 1.2;
         c.stroke();
       }
 
-      // Animated fluttering speedometer needle
-      const needleAng = Math.PI * 1.15 + Math.sin(t * 4.5) * 0.45;
+      // Revving speedometer needle
+      const needleAng = Math.PI * 1.18 + Math.sin(t * 5.2) * 0.52;
       c.beginPath();
       c.moveTo(0, 0);
-      c.lineTo(Math.cos(needleAng) * r * 0.66, Math.sin(needleAng) * r * 0.66);
+      c.lineTo(Math.cos(needleAng) * r * 0.68, Math.sin(needleAng) * r * 0.68);
       c.strokeStyle = '#2DD4BF';
-      c.lineWidth = 2.6;
+      c.lineWidth = 2.8;
       c.lineCap = 'round';
       c.stroke();
 
@@ -1079,95 +1228,91 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.arc(0, 0, 4.5, 0, Math.PI * 2);
       c.fillStyle = '#F8FAFC';
       c.fill();
-      c.restore();
 
-      // Purple juice splat & oozing drips over the dial glass
-      c.save();
-      c.scale(pop, pop);
+      // Purple berries + viscous juice drips appear on impact!
+      if (splatPop > 0.02) {
+        c.save();
+        c.scale(splatPop, splatPop);
 
-      // Splat base
-      c.fillStyle = 'rgba(147, 51, 234, 0.78)';
-      c.beginPath();
-      c.ellipse(0, -2, r * 0.62, r * 0.44, -0.2, 0, Math.PI * 2);
-      c.fill();
+        c.fillStyle = 'rgba(147, 51, 234, 0.82)';
+        c.beginPath();
+        c.ellipse(0, -2, r * 0.62, r * 0.44, -0.2, 0, Math.PI * 2);
+        c.fill();
 
-      // Viscous drips sliding down the glass
-      if (!mini) {
-        for (let i = 0; i < drips.length; i += 1) {
-          const d = drips[i];
-          c.strokeStyle = '#A855F7';
-          c.lineWidth = d.w;
-          c.lineCap = 'round';
+        if (!mini) {
+          for (let i = 0; i < drips.length; i += 1) {
+            const d = drips[i];
+            const len = d.maxLen * easeOutCubic(clamp(dripProgress * (1.25 - i * 0.12), 0, 1));
+            c.strokeStyle = '#A855F7';
+            c.lineWidth = d.w;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(d.x, d.y);
+            c.lineTo(d.x, d.y + len);
+            c.stroke();
+            c.beginPath();
+            c.arc(d.x, d.y + len, d.w * 0.72, 0, Math.PI * 2);
+            c.fillStyle = '#C084FC';
+            c.fill();
+          }
+        }
+
+        const bScale = mini ? 0.52 : 1.05;
+        const berryPts = [
+          { x: -16 * bScale, y: -12 * bScale, rad: 15 * bScale, col: '#A855F7' },
+          { x: 14 * bScale, y: -14 * bScale, rad: 14 * bScale, col: '#9333EA' },
+          { x: 0, y: 2 * bScale, rad: 16 * bScale, col: '#C084FC' },
+        ];
+        c.fillStyle = '#34D399';
+        c.beginPath();
+        c.ellipse(6 * bScale, -28 * bScale, 12 * bScale, 5 * bScale, -0.45, 0, Math.PI * 2);
+        c.fill();
+
+        for (let i = 0; i < berryPts.length; i += 1) {
+          const bp = berryPts[i];
           c.beginPath();
-          c.moveTo(d.x, d.y);
-          c.lineTo(d.x, d.y + d.len);
-          c.stroke();
-          // Bulbous drop tip
+          c.arc(bp.x, bp.y, bp.rad, 0, Math.PI * 2);
+          c.fillStyle = bp.col;
+          c.fill();
           c.beginPath();
-          c.arc(d.x, d.y + d.len, d.w * 0.72, 0, Math.PI * 2);
-          c.fillStyle = '#C084FC';
+          c.arc(bp.x - bp.rad * 0.32, bp.y - bp.rad * 0.32, bp.rad * 0.28, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(255,255,255,0.48)';
           c.fill();
         }
+        c.restore();
       }
-
-      // 3 Glossy Squished Purple Berries + Green Leaf
-      const bScale = mini ? 0.55 : 1.0;
-      const berryPts = [
-        { x: -16 * bScale, y: -12 * bScale, rad: 15 * bScale, col: '#A855F7' },
-        { x: 14 * bScale, y: -14 * bScale, rad: 14 * bScale, col: '#9333EA' },
-        { x: 0, y: 2 * bScale, rad: 16 * bScale, col: '#C084FC' },
-      ];
-      // Green leaf on top
-      c.fillStyle = '#34D399';
-      c.beginPath();
-      c.ellipse(6 * bScale, -28 * bScale, 12 * bScale, 5 * bScale, -0.45, 0, Math.PI * 2);
-      c.fill();
-
-      for (let i = 0; i < berryPts.length; i += 1) {
-        const bp = berryPts[i];
-        c.beginPath();
-        c.arc(bp.x, bp.y, bp.rad, 0, Math.PI * 2);
-        c.fillStyle = bp.col;
-        c.fill();
-        c.beginPath();
-        c.arc(bp.x - bp.rad * 0.32, bp.y - bp.rad * 0.32, bp.rad * 0.28, 0, Math.PI * 2);
-        c.fillStyle = 'rgba(255,255,255,0.45)';
-        c.fill();
-      }
-
-      c.restore();
       c.restore();
     };
 
-    // STOP 5: Expressive Wild Boar Leaping Out of the Popped Trunk + Dust Clouds
+    // STOP 5: Wild Boar Bursting Out of Open Trunk + Dust Clouds
     const drawWildBoarAnchor = (
       c: CanvasRenderingContext2D,
-      enterProgress: number,
+      impactElapsed: number,
       t: number,
       emitParticles: boolean,
       mini: boolean,
     ) => {
-      const pop = easeOutBack(clamp(enterProgress * 2.1, 0, 1));
+      if (!mini && impactElapsed < -0.25) return;
+      const pop = mini ? 1 : easeOutBack(clamp((impactElapsed + 0.25) / 0.45, 0, 1));
       const scale = (mini ? 0.6 : 1.0) * pop;
-      // Energetic bounding leap arc out of the trunk
-      const bouncePhase = (t * 2.8) % (Math.PI * 2);
-      const leapY = -Math.abs(Math.sin(bouncePhase)) * (mini ? 12 : 28);
-      const leapX = Math.sin(bouncePhase) * (mini ? 4 : 10);
-      const tilt = Math.cos(bouncePhase) * 0.14;
+      const bouncePhase = (t * 3.1) % (Math.PI * 2);
+      const leapY = -Math.abs(Math.sin(bouncePhase)) * (mini ? 12 : 30);
+      const leapX = Math.sin(bouncePhase) * (mini ? 4 : 12);
+      const tilt = Math.cos(bouncePhase) * 0.15;
 
       const bx = 758 + leapX;
       const by = 186 + leapY;
 
-      if (emitParticles && pop > 0.65 && Math.random() < 0.4 && !prefersReducedMotion) {
+      if (emitParticles && pop > 0.65 && Math.random() < 0.46 && !prefersReducedMotion) {
         spawnParticle({
-          x: 734 + (Math.random() - 0.5) * 34,
+          x: 734 + (Math.random() - 0.5) * 36,
           y: 224 + (Math.random() - 0.5) * 14,
-          vx: -30 + Math.random() * 110,
-          vy: -30 - Math.random() * 60,
+          vx: -25 + Math.random() * 120,
+          vy: -32 - Math.random() * 68,
           life: 0,
           maxLife: 0.7 + Math.random() * 0.5,
-          size: 6 + Math.random() * 9,
-          color: 'rgba(148, 163, 184, 0.35)',
+          size: 6 + Math.random() * 10,
+          color: 'rgba(148, 163, 184, 0.38)',
           gravity: -18,
           kind: 'dust',
         });
@@ -1178,12 +1323,10 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.rotate(tilt);
       c.scale(scale, scale);
 
-      // Emerald spotlight rim glow behind boar
-      c.shadowColor = 'rgba(52, 211, 153, 0.45)';
+      c.shadowColor = 'rgba(52, 211, 153, 0.48)';
       c.shadowBlur = 18;
 
-      // Back kicking legs
-      const legSwing = Math.sin(t * 14) * 0.55;
+      const legSwing = Math.sin(t * 16) * 0.6;
       c.strokeStyle = '#78350F';
       c.lineWidth = 7;
       c.lineCap = 'round';
@@ -1194,7 +1337,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.lineTo(26 + legSwing * 14, 34);
       c.stroke();
 
-      // Muscular wild boar body
       const boarGrad = c.createRadialGradient(-6, -6, 6, 0, 2, 34);
       boarGrad.addColorStop(0, '#B45309');
       boarGrad.addColorStop(0.65, '#78350F');
@@ -1204,7 +1346,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.fillStyle = boarGrad;
       c.fill();
 
-      // Bristly mane mohawk on back
       c.shadowBlur = 0;
       c.fillStyle = '#451A03';
       c.beginPath();
@@ -1218,7 +1359,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.closePath();
       c.fill();
 
-      // Pointy ears
       c.fillStyle = '#92400E';
       c.beginPath();
       c.moveTo(10, -14);
@@ -1227,7 +1367,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.closePath();
       c.fill();
 
-      // Expressive snout facing right
       c.beginPath();
       c.ellipse(30, 5, 11, 9, 0.15, 0, Math.PI * 2);
       c.fillStyle = '#D97706';
@@ -1238,7 +1377,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.arc(34, 5, 2.2, 0, Math.PI * 2);
       c.fill();
 
-      // Iconic curved white ivory tusks!
       c.strokeStyle = '#FEF3C7';
       c.lineWidth = 4.2;
       c.lineCap = 'round';
@@ -1247,7 +1385,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.quadraticCurveTo(38, 12, 42, -3);
       c.stroke();
 
-      // Bright expressive eye
       c.fillStyle = '#F8FAFC';
       c.beginPath();
       c.arc(17, -4, 4.5, 0, Math.PI * 2);
@@ -1257,97 +1394,126 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       c.arc(18.5, -4, 2.2, 0, Math.PI * 2);
       c.fill();
 
-      // Curly tail flicking at back
       c.strokeStyle = '#92400E';
       c.lineWidth = 3;
       c.beginPath();
       c.moveTo(-32, -2);
       c.quadraticCurveTo(-44, -10 + legSwing * 6, -40, -16);
       c.stroke();
-
       c.restore();
     };
 
-    // Draw Numbered Compartment Pins + Recall Question Spotlight + Periodic Table Stamp
+    // Draw Compartment Pins, Reverse Energy Wave, Periodic Table Stamps & Bottom Legend
     const drawOverlays = (
       c: CanvasRenderingContext2D,
       st: typeof stateRef.current,
-      progress: number,
+      vt: number,
+      activeStopIdx: number,
       t: number,
     ) => {
+      const isRecap = st.phase === 'video' && vt >= MASTER_CUES.recapStart;
+      const isCarIntro = st.phase === 'video' && vt >= MASTER_CUES.carReveal && vt < MASTER_CUES.stop1Start;
       const activeComp =
         st.phase === 'recall'
           ? MEMORY_COMPARTMENTS[BACKWARDS_ORDER[st.recallPos]]
-          : st.phase === 'learn'
-          ? MEMORY_COMPARTMENTS[st.stepIdx]
+          : st.phase === 'video' && activeStopIdx >= 0
+          ? MEMORY_COMPARTMENTS[activeStopIdx]
           : null;
 
-      // Subtle dashed neural route connecting the 5 car compartments
+      // Neural path connecting the 5 compartments
       c.save();
       c.beginPath();
       MEMORY_COMPARTMENTS.forEach((comp, idx) => {
         if (idx === 0) c.moveTo(comp.pinX, comp.pinY);
         else c.lineTo(comp.pinX, comp.pinY);
       });
-      c.strokeStyle = 'rgba(45, 212, 191, 0.24)';
-      c.lineWidth = 2;
+      const isReverseWave = st.phase === 'video' && vt >= MASTER_CUES.backwardsWave;
+      c.strokeStyle = isReverseWave ? 'rgba(245, 158, 11, 0.55)' : 'rgba(45, 212, 191, 0.26)';
+      c.lineWidth = isReverseWave ? 2.8 : 2;
       c.setLineDash([6, 6]);
-      c.lineDashOffset = -t * 18;
+      c.lineDashOffset = isReverseWave ? t * 44 : -t * 20;
       c.stroke();
       c.setLineDash([]);
       c.restore();
 
-      // Draw each compartment hotspot pin
+      // Blazing golden reverse-energy wave racing 5 -> 4 -> 3 -> 2 -> 1!
+      let reverseHighlightedId = -1;
+      if (isReverseWave) {
+        const waveDur = Math.max(1.5, MASTER_CUES.totalDuration - MASTER_CUES.backwardsWave - 0.35);
+        const waveNorm = clamp((vt - MASTER_CUES.backwardsWave) / waveDur, 0, 1);
+        const segFloat = waveNorm * 4; // 0..4 spanning indices 4 -> 0
+        const idxA = Math.max(0, 4 - Math.floor(segFloat));
+        const idxB = Math.max(0, idxA - 1);
+        const frac = segFloat - Math.floor(segFloat);
+        const pA = MEMORY_COMPARTMENTS[idxA];
+        const pB = MEMORY_COMPARTMENTS[idxB];
+        const wx = lerp(pA.pinX, pB.pinX, frac);
+        const wy = lerp(pA.pinY, pB.pinY, frac);
+        reverseHighlightedId = MEMORY_COMPARTMENTS[Math.max(0, Math.round(4 - segFloat))].id;
+
+        const cometGrad = c.createRadialGradient(wx, wy, 2, wx, wy, 30);
+        cometGrad.addColorStop(0, '#FFFFFF');
+        cometGrad.addColorStop(0.35, '#FCD34D');
+        cometGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        c.fillStyle = cometGrad;
+        c.beginPath();
+        c.arc(wx, wy, 30, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Draw all 5 numbered pins
       for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
         const comp = MEMORY_COMPARTMENTS[i];
         const isActive = activeComp?.id === comp.id;
-        const isVisitedLearn = st.phase === 'learn' && i < st.stepIdx;
+        const isVisitedVideo = st.phase === 'video' && (vt >= comp.endTime || isRecap);
+        const isDockedIntro = isCarIntro && vt >= MASTER_CUES.carReveal + 2.3 + i * 0.72 + 0.65;
         const isAnsweredRecall = st.phase === 'recall' && st.recallAnswers[comp.id] !== undefined;
         const isHovered = engineRef.current.hoveredPin === i;
         const showQuestionMark = st.phase === 'recall' && isActive && !st.recallRevealed;
+        const isWaveLit = reverseHighlightedId === comp.id;
+
+        if (isCarIntro && !isDockedIntro) continue;
 
         c.save();
-        // While zoomed into a single stop during Watch mode, gently dim inactive pins so the active stop commands full attention
-        if (st.phase === 'learn' && !isActive) {
-          c.globalAlpha = isHovered ? 0.85 : 0.28;
+        if (st.phase === 'video' && activeStopIdx >= 0 && !isActive) {
+          c.globalAlpha = isHovered ? 0.85 : 0.25;
         }
 
-        // Expanding radar pulse ring on active pin or intro/complete hotspots
-        if (isActive || st.phase === 'intro' || st.phase === 'complete') {
-          const pulse = (t * 1.1 + i * 0.22) % 1;
-          const ringRgb = showQuestionMark ? '245, 158, 11' : comp.glowRgb;
+        if (isActive || st.phase === 'poster' || st.phase === 'complete' || isRecap || isWaveLit) {
+          const pulse = (t * 1.15 + i * 0.22) % 1;
+          const ringRgb = showQuestionMark || isWaveLit ? '245, 158, 11' : comp.glowRgb;
           c.beginPath();
-          c.arc(comp.pinX, comp.pinY, 15 + pulse * 18, 0, Math.PI * 2);
-          c.strokeStyle = `rgba(${ringRgb}, ${(1 - pulse) * (isActive ? 0.72 : 0.3)})`;
-          c.lineWidth = isActive ? 2.4 : 1.3;
+          c.arc(comp.pinX, comp.pinY, 15 + pulse * 19, 0, Math.PI * 2);
+          c.strokeStyle = `rgba(${ringRgb}, ${(1 - pulse) * (isActive || isWaveLit ? 0.78 : 0.34)})`;
+          c.lineWidth = isActive || isWaveLit ? 2.5 : 1.4;
           c.stroke();
         }
 
-        // Core pin badge (golden mystery "?" during Backwards Recall until answered!)
-        const pinR = isActive ? 16 : isHovered ? 15 : 13;
+        const pinR = isActive || isWaveLit ? 16 : isHovered ? 15 : 13;
         c.beginPath();
         c.arc(comp.pinX, comp.pinY, pinR, 0, Math.PI * 2);
-        c.fillStyle = showQuestionMark
-          ? '#F59E0B'
-          : isActive
-          ? comp.accent
-          : isAnsweredRecall || st.phase === 'complete'
-          ? '#34D399'
-          : isVisitedLearn
-          ? '#2DD4BF'
-          : '#162238';
+        c.fillStyle =
+          showQuestionMark || isWaveLit
+            ? '#F59E0B'
+            : isActive
+            ? comp.accent
+            : isAnsweredRecall || st.phase === 'complete' || isRecap
+            ? '#34D399'
+            : isVisitedVideo || isDockedIntro
+            ? '#2DD4BF'
+            : '#162238';
         c.fill();
         c.lineWidth = 2.4;
-        c.strokeStyle = showQuestionMark
-          ? '#FEF08A'
-          : isActive
-          ? '#FFFFFF'
-          : 'rgba(255,255,255,0.32)';
+        c.strokeStyle =
+          showQuestionMark || isWaveLit
+            ? '#FEF08A'
+            : isActive
+            ? '#FFFFFF'
+            : 'rgba(255,255,255,0.34)';
         c.stroke();
 
-        // Pin number or "?" during active recall before answer
         c.fillStyle =
-          isActive || isVisitedLearn || isAnsweredRecall || st.phase === 'complete'
+          isActive || isWaveLit || isVisitedVideo || isDockedIntro || isAnsweredRecall || st.phase === 'complete'
             ? '#06151A'
             : '#E2E8F0';
         c.font = '800 13px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -1355,22 +1521,22 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.textBaseline = 'middle';
         c.fillText(showQuestionMark ? '?' : String(comp.id), comp.pinX, comp.pinY + 0.5);
 
-        // Clean bottom legend strip on Complete Hero Shot (zero overlap over animated props!)
-        if (st.phase === 'complete') {
+        // Clean bottom legend strip on Recap & Complete Wide Shots (zero overlap with props!)
+        if (st.phase === 'complete' || isRecap) {
           const legendX = 148 + i * 166;
-          const legendY = 374;
+          const legendY = 360;
           c.beginPath();
           c.moveTo(comp.pinX, comp.pinY + 15);
           c.lineTo(legendX, legendY - 14);
-          c.strokeStyle = `rgba(${comp.glowRgb}, 0.32)`;
+          c.strokeStyle = `rgba(${comp.glowRgb}, 0.35)`;
           c.lineWidth = 1.2;
           c.stroke();
 
-          drawRoundedRect(c, legendX - 66, legendY - 13, 132, 26, 13);
+          drawRoundedRect(c, legendX - 68, legendY - 13, 136, 26, 13);
           c.fillStyle = 'rgba(9, 15, 28, 0.96)';
           c.fill();
-          c.strokeStyle = comp.accent;
-          c.lineWidth = 1.3;
+          c.strokeStyle = isWaveLit ? '#FCD34D' : comp.accent;
+          c.lineWidth = isWaveLit ? 2 : 1.3;
           c.stroke();
           c.fillStyle = '#F8FAFC';
           c.font = '700 11.5px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -1379,29 +1545,20 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.restore();
       }
 
-      // Cinematic Periodic Table Callout Card during Watch Mode (placed in unobstructed open space!)
-      if (st.phase === 'learn' && activeComp) {
-        const revealRaw = clamp((progress - 0.16) / 0.2, 0, 1);
-        const reveal = easeOutBack(revealRaw);
-        if (revealRaw > 0.02) {
-          // Hand-tuned open-sky coordinates for each stop so tile never overlaps pins or props
-          const cardPositions: Record<number, { x: number; y: number }> = {
-            1: { x: 248, y: 158 },
-            2: { x: 478, y: 108 },
-            3: { x: 598, y: 120 },
-            4: { x: 678, y: 190 },
-            5: { x: 562, y: 118 },
-          };
-          const pos = cardPositions[activeComp.id] || { x: activeComp.pinX + 120, y: activeComp.pinY - 60 };
-          const cardX = pos.x;
-          const cardY = pos.y;
+      // Frame-Accurate Periodic Table Callout Tile stamped on the exact millisecond Liam says the element name!
+      if (st.phase === 'video' && activeComp) {
+        const badgeElapsed = vt - (activeComp.badgeTime - 0.25);
+        if (badgeElapsed > 0) {
+          const revealRaw = clamp(badgeElapsed / 0.38, 0, 1);
+          const reveal = easeOutBack(revealRaw);
+          const cardX = activeComp.cardPos.x;
+          const cardY = activeComp.cardPos.y;
 
           c.save();
-          // Glowing connector line from pin to element tile
           c.beginPath();
           c.moveTo(activeComp.pinX, activeComp.pinY);
           c.lineTo(cardX, cardY);
-          c.strokeStyle = `rgba(${activeComp.glowRgb}, ${0.72 * revealRaw})`;
+          c.strokeStyle = `rgba(${activeComp.glowRgb}, ${0.75 * revealRaw})`;
           c.lineWidth = 1.8;
           c.stroke();
 
@@ -1409,20 +1566,18 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
           c.scale(reveal, reveal);
           c.globalAlpha = clamp(revealRaw * 1.4, 0, 1);
 
-          // Wide, solid-frosted Glassmorphic Periodic Tile with generous text breathing room
-          const cw = 188;
+          const cw = 192;
           const ch = 66;
           drawRoundedRect(c, -cw / 2, -ch / 2, cw, ch, 14);
           c.fillStyle = 'rgba(9, 15, 28, 0.97)';
-          c.shadowColor = `rgba(${activeComp.glowRgb}, 0.45)`;
-          c.shadowBlur = 22;
+          c.shadowColor = `rgba(${activeComp.glowRgb}, 0.48)`;
+          c.shadowBlur = 24;
           c.fill();
-          c.lineWidth = 1.7;
+          c.lineWidth = 1.8;
           c.strokeStyle = activeComp.accent;
           c.stroke();
           c.shadowBlur = 0;
 
-          // Atomic badge square
           drawRoundedRect(c, -cw / 2 + 10, -ch / 2 + 11, 44, 44, 10);
           c.fillStyle = `rgba(${activeComp.glowRgb}, 0.22)`;
           c.fill();
@@ -1436,7 +1591,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
           c.textBaseline = 'middle';
           c.fillText(activeComp.symbol, -cw / 2 + 32, -ch / 2 + 39);
 
-          // Element Name & Cue subtitle
           c.textAlign = 'left';
           c.fillStyle = '#FFFFFF';
           c.font = '800 15.5px "Plus Jakarta Sans", sans-serif';
@@ -1449,7 +1603,6 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       }
     };
 
-    // Render and step particles
     const stepAndDrawParticles = (c: CanvasRenderingContext2D, dt: number) => {
       const pool = engineRef.current.particles;
       for (let i = pool.length - 1; i >= 0; i -= 1) {
@@ -1463,10 +1616,9 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         p.x += p.vx * dt;
         p.y += p.vy * dt;
 
-        // Bounce water & berry droplets off the studio floor!
         if ((p.kind === 'water' || p.kind === 'berry') && p.y > 343) {
           p.y = 343;
-          p.vy *= -0.32;
+          p.vy *= -0.34;
           p.vx *= 0.72;
         }
 
@@ -1477,7 +1629,7 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.beginPath();
         if (p.kind === 'water') {
           c.ellipse(p.x, p.y, p.size * 1.35, p.size * 0.75, Math.atan2(p.vy, p.vx), 0, Math.PI * 2);
-        } else if (p.kind === 'confetti') {
+        } else if (p.kind === 'confetti' || p.kind === 'shard') {
           c.translate(p.x, p.y);
           c.rotate(p.life * 8);
           c.fillRect(-p.size, -p.size * 0.5, p.size * 2, p.size);
@@ -1487,9 +1639,90 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         c.fill();
         c.restore();
       }
+
+      // Expanding impact shockwave rings
+      const waves = engineRef.current.shockwaves;
+      for (let i = waves.length - 1; i >= 0; i -= 1) {
+        const w = waves[i];
+        w.r += (w.maxR - w.r) * Math.min(1, dt * 8.5);
+        w.alpha -= dt * 1.75;
+        if (w.alpha <= 0.02) {
+          waves.splice(i, 1);
+          continue;
+        }
+        c.save();
+        c.globalAlpha = clamp(w.alpha, 0, 1);
+        c.strokeStyle = w.color;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+      }
     };
 
-    // Main 60fps render loop
+    // Check cue crossings to trigger frame-perfect sound effects, shockwaves, camera shake & flashes!
+    const handleCueCrossings = (prevT: number, currT: number, sfxOn: boolean) => {
+      if (prevT < 0 || currT <= prevT || currT - prevT > 0.7) return;
+      const crossed = (cue: number) => prevT < cue && currT >= cue;
+
+      if (crossed(MASTER_CUES.stopReading)) {
+        cinemaSfx.play('whoosh', sfxOn);
+        spawnBurst(STAGE_W * 0.5, 220, '#2DD4BF', 28, 'shard');
+      }
+      if (crossed(MASTER_CUES.carReveal)) {
+        cinemaSfx.play('carArrive', sfxOn);
+      }
+      if (crossed(MASTER_CUES.stop1Start)) cinemaSfx.play('whoosh', sfxOn);
+      if (crossed(MASTER_CUES.stop1Impact)) {
+        cinemaSfx.play('waterSlam', sfxOn);
+        if (!prefersReducedMotion) engineRef.current.shake = 10;
+        spawnShockwave(168, 292, 92, '#38BDF8');
+      }
+      if (crossed(MASTER_CUES.stop1Badge)) cinemaSfx.play('badgeStamp', sfxOn);
+
+      if (crossed(MASTER_CUES.stop2Start)) cinemaSfx.play('whoosh', sfxOn);
+      if (crossed(MASTER_CUES.stop2Impact)) {
+        cinemaSfx.play('balloonLift', sfxOn);
+        spawnShockwave(272, 224, 96, '#38BDF8');
+      }
+      if (crossed(MASTER_CUES.stop2Badge)) cinemaSfx.play('badgeStamp', sfxOn);
+
+      if (crossed(MASTER_CUES.stop3Start)) cinemaSfx.play('whoosh', sfxOn);
+      if (crossed(MASTER_CUES.stop3Flash)) {
+        cinemaSfx.play('electricFlash', sfxOn);
+        if (!prefersReducedMotion) {
+          engineRef.current.screenFlash = 0.65;
+          engineRef.current.shake = 6;
+        }
+        spawnShockwave(426, 162, 130, '#FEF08A');
+      }
+      if (crossed(MASTER_CUES.stop3Badge)) cinemaSfx.play('badgeStamp', sfxOn);
+
+      if (crossed(MASTER_CUES.stop4Start)) cinemaSfx.play('whoosh', sfxOn);
+      if (crossed(MASTER_CUES.stop4Impact)) {
+        cinemaSfx.play('berrySplat', sfxOn);
+        if (!prefersReducedMotion) engineRef.current.shake = 8;
+        spawnBurst(508, 208, '#A855F7', 22, 'berry');
+        spawnShockwave(508, 208, 86, '#C084FC');
+      }
+      if (crossed(MASTER_CUES.stop4Badge)) cinemaSfx.play('badgeStamp', sfxOn);
+
+      if (crossed(MASTER_CUES.stop5Start)) {
+        cinemaSfx.play('trunkPop', sfxOn);
+        if (!prefersReducedMotion) engineRef.current.shake = 7;
+      }
+      if (crossed(MASTER_CUES.stop5Impact)) {
+        spawnShockwave(748, 208, 100, '#34D399');
+        spawnBurst(748, 214, '#CBD5E1', 16, 'dust');
+      }
+      if (crossed(MASTER_CUES.stop5Badge)) cinemaSfx.play('badgeStamp', sfxOn);
+
+      if (crossed(MASTER_CUES.recapStart)) cinemaSfx.play('whoosh', sfxOn);
+      if (crossed(MASTER_CUES.backwardsWave)) cinemaSfx.play('badgeStamp', sfxOn);
+    };
+
+    // Main 60fps master cinema loop
     const frame = (ts: number) => {
       rafId = requestAnimationFrame(frame);
       if (!isVisible || !ctx) return;
@@ -1499,181 +1732,213 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
 
       const eng = engineRef.current;
       const st = stateRef.current;
+      const vt = videoTimeRef.current;
       eng.globalTime += dt;
 
-      // Drift ambient motes slowly
+      // Ambient floating dust motes
       for (let i = 0; i < eng.motes.length; i += 1) {
         const m = eng.motes[i];
         m.x += m.vx * dt;
         m.y += m.vy * dt;
         if (m.y < -10) {
-          m.y = STAGE_H - 95;
+          m.y = STAGE_H - 125;
           m.x = Math.random() * STAGE_W;
         }
         if (m.x < -10) m.x = STAGE_W + 10;
         if (m.x > STAGE_W + 10) m.x = -10;
       }
 
-      // Detect scene changes to trigger juicy impact effects & reset local scene timer
-      const sceneKey =
-        st.phase === 'learn'
-          ? `learn-${st.stepIdx}`
-          : st.phase === 'recall'
-          ? `recall-${st.recallPos}`
-          : st.phase;
-
-      if (sceneKey !== eng.lastSceneKey) {
-        eng.lastSceneKey = sceneKey;
-        eng.sceneTime = 0;
-        // Reset berry drips on Stop 4 entry
-        for (let i = 0; i < eng.drips.length; i += 1) eng.drips[i].len = 0;
-        if (st.phase === 'learn' && !prefersReducedMotion) {
-          eng.shake = st.stepIdx === 0 || st.stepIdx === 4 ? 7 : 3.5;
-        }
+      // Cue-crossing SFX & impact triggers while video plays
+      if (st.phase === 'video' && st.isPlaying) {
+        handleCueCrossings(eng.prevVideoTime, vt, st.soundEnabled);
+        eng.prevVideoTime = vt;
+      } else if (st.phase !== 'video') {
+        eng.prevVideoTime = -1;
       }
 
-      // Trigger celebratory particle burst the moment a backwards recall answer is revealed
+      // Celebration burst during Backwards Recall
       const revealKey = st.phase === 'recall' && st.recallRevealed ? `rev-${st.recallPos}` : '';
       if (revealKey && revealKey !== eng.lastRecallRevealKey) {
         eng.lastRecallRevealKey = revealKey;
         const target = MEMORY_COMPARTMENTS[BACKWARDS_ORDER[st.recallPos]];
         if (st.recallAnswers[target.id]) {
-          spawnCelebrationBurst(target.pinX, target.pinY + 16, target.accent);
+          cinemaSfx.play('recallCorrect', st.soundEnabled);
+          spawnBurst(target.pinX, target.pinY + 26, target.accent, 28, 'confetti');
+          spawnShockwave(target.pinX, target.pinY + 26, 84, '#34D399');
+        } else {
+          cinemaSfx.play('recallWrong', st.soundEnabled);
         }
       } else if (!revealKey) {
         eng.lastRecallRevealKey = '';
       }
 
-      if (st.phase !== 'learn' || st.isPlaying) {
-        eng.sceneTime += dt;
-      }
+      const activeStopIdx = st.phase === 'video' ? getActiveStopIndexAtTime(vt) : -1;
+      const isRecap = st.phase === 'video' && vt >= MASTER_CUES.recapStart;
+      const showCar = st.phase !== 'video' || vt >= MASTER_CUES.carReveal - 0.15;
 
-      // Resolve active camera framing & lighting target
       const activeComp =
-        st.phase === 'learn'
-          ? MEMORY_COMPARTMENTS[st.stepIdx]
-          : st.phase === 'recall'
+        st.phase === 'recall'
           ? MEMORY_COMPARTMENTS[BACKWARDS_ORDER[st.recallPos]]
+          : activeStopIdx >= 0
+          ? MEMORY_COMPARTMENTS[activeStopIdx]
           : null;
 
+      // Dynamic driving entrance physics (8.22s -> 10.65s)
+      let carDriveX = 0;
+      let roadSpeed = 0;
+      let brakeGlow = 0;
+      let brakeDip = 0;
+      if (st.phase === 'video' && vt >= MASTER_CUES.carReveal - 0.15 && vt < MASTER_CUES.carReveal + 2.6) {
+        const driveProg = clamp((vt - MASTER_CUES.carReveal) / 2.25, 0, 1);
+        const eased = easeOutCubic(driveProg);
+        carDriveX = (1 - eased) * 760;
+        roadSpeed = Math.pow(1 - driveProg, 1.4);
+        eng.wheelAngle -= dt * 15 * roadSpeed;
+        if (driveProg > 0.68 && driveProg < 0.98) {
+          brakeGlow = Math.sin(((driveProg - 0.68) / 0.3) * Math.PI);
+          brakeDip = brakeGlow;
+        }
+      } else {
+        eng.wheelAngle += dt * 0.2;
+      }
+
+      // Smooth cinematic dolly-zoom camera
       const targetCam = activeComp ? activeComp.camera : WIDE_CAMERA;
-      const camSmooth = 1 - Math.exp(-5.4 * dt);
+      const camSmooth = 1 - Math.exp(-5.8 * dt);
       eng.camX = lerp(eng.camX, targetCam.x, camSmooth);
       eng.camY = lerp(eng.camY, targetCam.y, camSmooth);
       eng.camZoom = lerp(eng.camZoom, targetCam.zoom, camSmooth);
-      eng.shake = Math.max(0, eng.shake - dt * 22);
+      eng.shake = Math.max(0, eng.shake - dt * 24);
+      eng.screenFlash = Math.max(0, eng.screenFlash - dt * 1.8);
 
-      // Compute mechanical car panel targets (articulated hood, suspension lift, trunk, x-ray dash)
-      const isActiveAnchor = (id: number) =>
-        (st.phase === 'learn' && activeComp?.id === id) ||
+      // Determine active animated anchors
+      const showAllLive = st.phase === 'complete' || isRecap;
+      const isStopActive = (id: number) =>
+        (st.phase === 'video' && activeComp?.id === id) ||
         (st.phase === 'recall' && activeComp?.id === id && st.recallRevealed) ||
-        st.phase === 'complete';
+        showAllLive;
 
-      const wantHood = isActiveAnchor(2) ? (st.phase === 'complete' ? 0.24 : 0.36) : 0;
-      const wantLift = isActiveAnchor(2) ? (st.phase === 'complete' ? 0.3 : 0.78) : 0;
-      const wantTrunk = isActiveAnchor(5) ? (st.phase === 'complete' ? 0.55 : 0.92) : 0;
-      const wantXray = isActiveAnchor(4) ? 1 : 0;
+      const hoodTriggered =
+        showAllLive ||
+        (st.phase === 'recall' && activeComp?.id === 2 && st.recallRevealed) ||
+        (st.phase === 'video' && activeComp?.id === 2 && vt >= MASTER_CUES.stop2Impact - 0.15);
 
-      const mechSmooth = 1 - Math.exp(-6.5 * dt);
+      const trunkTriggered =
+        showAllLive ||
+        (st.phase === 'recall' && activeComp?.id === 5 && st.recallRevealed) ||
+        (st.phase === 'video' && activeComp?.id === 5 && vt >= MASTER_CUES.stop5Start + 0.25);
+
+      const wantHood = hoodTriggered ? (showAllLive ? 0.24 : 0.38) : 0;
+      const wantLift = hoodTriggered ? (showAllLive ? 0.32 : 0.84) : 0;
+      const wantTrunk = trunkTriggered ? (showAllLive ? 0.56 : 0.94) : 0;
+      const wantXray = isStopActive(4) ? 1 : 0;
+
+      const mechSmooth = 1 - Math.exp(-7.0 * dt);
       eng.hoodAngle = lerp(eng.hoodAngle, wantHood, mechSmooth);
       eng.frontLift = lerp(eng.frontLift, wantLift, mechSmooth);
       eng.trunkAngle = lerp(eng.trunkAngle, wantTrunk, mechSmooth);
       eng.xrayAlpha = lerp(eng.xrayAlpha, wantXray, mechSmooth);
 
-      // Transform context cleanly for current Retina scale
       const scaleX = canvas.width / STAGE_W;
       const scaleY = canvas.height / STAGE_H;
 
       ctx.save();
       ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
-      // Background with reactive spotlight
       const glowRgb = activeComp ? activeComp.glowRgb : '45, 212, 191';
       drawStudioBackdrop(
         ctx,
         glowRgb,
         activeComp ? activeComp.pinX : STAGE_W * 0.5,
-        activeComp ? activeComp.pinY : STAGE_H * 0.45,
+        activeComp ? activeComp.pinY : STAGE_H * 0.44,
         eng.globalTime,
+        roadSpeed,
       );
 
-      // Apply Cinematic Virtual Camera (Dolly + Zoom + Micro-Shake)
-      const shakeX = eng.shake > 0 ? (Math.random() - 0.5) * eng.shake : 0;
-      const shakeY = eng.shake > 0 ? (Math.random() - 0.5) * eng.shake : 0;
-      ctx.save();
-      ctx.translate(STAGE_W * 0.5 + shakeX, STAGE_H * 0.5 + shakeY);
-      ctx.scale(eng.camZoom, eng.camZoom);
-      ctx.translate(-eng.camX, -eng.camY);
-
-      // Draw car, anchors, and world-space particles shifted -16px vertically to align with horizonY=326
-      ctx.save();
-      ctx.translate(0, -16);
-      drawCar(
-        ctx,
-        eng.hoodAngle,
-        eng.frontLift,
-        eng.trunkAngle,
-        eng.globalTime,
-        activeComp ? activeComp.id : 0,
-      );
-
-      const clipProg =
-        st.phase === 'learn'
-          ? Math.max(clipProgressRef.current, clamp(eng.sceneTime / 3.5, 0, 1))
-          : 1;
-      const isMini = st.phase === 'complete';
-
-      if (isActiveAnchor(1)) {
-        drawFireHydrantAnchor(ctx, isMini ? 1 : clipProg, eng.globalTime, !isMini || Math.random() < 0.35, isMini);
+      // Act 1 Opening Scene (Textbook blank-out -> STOP READING / START SEEING)
+      if (st.phase === 'video' && vt < MASTER_CUES.carReveal + 0.45) {
+        drawAct1Opening(ctx, vt, eng.globalTime);
       }
-      if (isActiveAnchor(2)) {
-        drawHeliumBalloonsAnchor(
+
+      // Main Car & Interactive World
+      if (showCar) {
+        const shakeX = eng.shake > 0 ? (Math.random() - 0.5) * eng.shake : 0;
+        const shakeY = eng.shake > 0 ? (Math.random() - 0.5) * eng.shake : 0;
+        ctx.save();
+        ctx.translate(STAGE_W * 0.5 + shakeX, STAGE_H * 0.5 + shakeY);
+        ctx.scale(eng.camZoom, eng.camZoom);
+        ctx.translate(-eng.camX, -eng.camY);
+
+        // Car + Anchors shifted -26px vertically so bottom safe zone stays wide open for subtitles!
+        ctx.save();
+        ctx.translate(carDriveX, -26);
+
+        drawCar(
           ctx,
-          isMini ? 1 : clipProg,
-          eng.globalTime,
           eng.hoodAngle,
-          !isMini,
-          isMini,
-        );
-      }
-      if (isActiveAnchor(3)) {
-        drawLightBulbAnchor(ctx, isMini ? 1 : clipProg, eng.globalTime, !isMini, isMini);
-      }
-      if (isActiveAnchor(4) || eng.xrayAlpha > 0.04) {
-        drawBerriesDashboardAnchor(
-          ctx,
-          isMini ? 1 : clipProg,
+          eng.frontLift,
+          eng.trunkAngle,
+          eng.wheelAngle,
+          brakeGlow,
+          brakeDip,
           eng.globalTime,
-          eng.xrayAlpha,
-          !isMini,
-          isMini,
+          activeComp ? activeComp.id : 0,
         );
+
+        const isMini = showAllLive;
+        if (isStopActive(1)) {
+          const imp = st.phase === 'video' ? vt - MASTER_CUES.stop1Impact : 2;
+          drawFireHydrantAnchor(ctx, imp, eng.globalTime, !isMini || Math.random() < 0.35, isMini);
+        }
+        if (isStopActive(2)) {
+          const imp = st.phase === 'video' ? vt - MASTER_CUES.stop2Impact : 2;
+          drawHeliumBalloonsAnchor(ctx, imp, eng.globalTime, eng.hoodAngle, !isMini, isMini);
+        }
+        if (isStopActive(3)) {
+          const imp = st.phase === 'video' ? vt - MASTER_CUES.stop3Impact : 2;
+          const fl = st.phase === 'video' ? vt - MASTER_CUES.stop3Flash : 2;
+          drawLightBulbAnchor(ctx, imp, fl, eng.globalTime, !isMini, isMini);
+        }
+        if (isStopActive(4) || eng.xrayAlpha > 0.04) {
+          const imp = st.phase === 'video' ? vt - MASTER_CUES.stop4Impact : 2;
+          drawBerriesDashboardAnchor(ctx, imp, eng.globalTime, eng.xrayAlpha, isMini);
+        }
+        if (isStopActive(5)) {
+          const imp = st.phase === 'video' ? vt - MASTER_CUES.stop5Impact : 2;
+          drawWildBoarAnchor(ctx, imp, eng.globalTime, !isMini, isMini);
+        }
+
+        stepAndDrawParticles(ctx, dt);
+        ctx.restore();
+
+        // Neon orbs docking onto car compartments during Act 1 Car Reveal
+        if (st.phase === 'video' && vt >= MASTER_CUES.carReveal && vt < MASTER_CUES.stop1Start + 0.2) {
+          drawOrbDockingSequence(ctx, vt);
+        }
+
+        // Hotspot pins, reverse energy wave & Periodic Table stamps
+        if (carDriveX < 8) {
+          drawOverlays(ctx, st, vt, activeStopIdx, eng.globalTime);
+        }
+
+        ctx.restore();
+      } else {
+        // Draw shatter particles during Act 1 before car arrives
+        stepAndDrawParticles(ctx, dt);
       }
-      if (isActiveAnchor(5)) {
-        drawWildBoarAnchor(ctx, isMini ? 1 : clipProg, eng.globalTime, !isMini, isMini);
+
+      // Full-frame white-gold blinding electric flash bloom (Stop 3)
+      if (eng.screenFlash > 0.01) {
+        ctx.fillStyle = `rgba(254, 249, 195, ${eng.screenFlash * 0.52})`;
+        ctx.fillRect(0, 0, STAGE_W, STAGE_H);
       }
 
-      stepAndDrawParticles(ctx, dt);
-      ctx.restore();
-
-      // Compartment hotspot pins + Periodic Element callout stamp (already in shifted coordinates)
-      drawOverlays(ctx, st, Math.max(clipProgressRef.current, clamp(eng.sceneTime / 4.2, 0, 1)), eng.globalTime);
-
-      ctx.restore(); // end camera transform
-
-      // Subtle cinema vignette framing
-      const vig = ctx.createRadialGradient(
-        STAGE_W * 0.5,
-        STAGE_H * 0.5,
-        STAGE_W * 0.32,
-        STAGE_W * 0.5,
-        STAGE_H * 0.5,
-        STAGE_W * 0.65,
-      );
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(4, 8, 16, 0.42)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      // Cinema vignette + subtle bottom subtitle readability gradient
+      const bottomShade = ctx.createLinearGradient(0, STAGE_H - 115, 0, STAGE_H);
+      bottomShade.addColorStop(0, 'rgba(6, 10, 19, 0)');
+      bottomShade.addColorStop(1, 'rgba(6, 10, 19, 0.84)');
+      ctx.fillStyle = bottomShade;
+      ctx.fillRect(0, STAGE_H - 115, STAGE_W, 115);
 
       ctx.restore();
     };
@@ -1686,9 +1951,9 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
       intersectionObserver?.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [clipProgressRef]);
+  }, [videoTimeRef]);
 
-  // Convert pointer screen coords back into world-space coordinates to support clicking car pins
+  // Interactive hit-testing for clicking car hotspot pins during video playback
   const getWorldCoords = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -1696,13 +1961,14 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
     const sx = ((event.clientX - rect.left) / rect.width) * STAGE_W;
     const sy = ((event.clientY - rect.top) / rect.height) * STAGE_H;
     const eng = engineRef.current;
-    const wx = (sx - STAGE_W * 0.5) / eng.camZoom + eng.camX;
-    const wy = (sy - STAGE_H * 0.5) / eng.camZoom + eng.camY;
-    return { wx, wy };
+    return {
+      wx: (sx - STAGE_W * 0.5) / eng.camZoom + eng.camX,
+      wy: (sy - STAGE_H * 0.5) / eng.camZoom + eng.camY,
+    };
   };
 
   const handlePointerMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (stateRef.current.phase !== 'learn') {
+    if (stateRef.current.phase !== 'video' || videoTimeRef.current < MASTER_CUES.carReveal + 2.5) {
       engineRef.current.hoveredPin = -1;
       return;
     }
@@ -1711,26 +1977,26 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
     let found = -1;
     for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
       const comp = MEMORY_COMPARTMENTS[i];
-      const dist = Math.hypot(coords.wx - comp.pinX, coords.wy - comp.pinY);
-      if (dist <= 28) {
+      if (Math.hypot(coords.wx - comp.pinX, coords.wy - comp.pinY) <= 28) {
         found = i;
         break;
       }
     }
     engineRef.current.hoveredPin = found;
     if (canvasRef.current) {
-      canvasRef.current.style.cursor = found >= 0 ? 'pointer' : 'default';
+      canvasRef.current.style.cursor = found >= 0 ? 'pointer' : 'pointer';
     }
   };
 
   const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (stateRef.current.phase !== 'learn' || !onSelectCompartment) return;
+    if (stateRef.current.phase !== 'video' || !onSelectCompartment) return;
+    if (videoTimeRef.current < MASTER_CUES.carReveal + 2.5) return;
     const coords = getWorldCoords(event);
     if (!coords) return;
     for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
       const comp = MEMORY_COMPARTMENTS[i];
-      const dist = Math.hypot(coords.wx - comp.pinX, coords.wy - comp.pinY);
-      if (dist <= 28) {
+      if (Math.hypot(coords.wx - comp.pinX, coords.wy - comp.pinY) <= 28) {
+        event.stopPropagation();
         onSelectCompartment(i);
         break;
       }
@@ -1748,7 +2014,7 @@ export const CinematicCarCanvas: React.FC<CinematicCarCanvasProps> = ({
         }}
         onClick={handleCanvasClick}
         role="img"
-        aria-label="Animated 60-second visual memory car showing five chemistry elements parked in compartments"
+        aria-label="Animated visual memory video teaching the first five chemistry elements on a car"
       />
     </div>
   );

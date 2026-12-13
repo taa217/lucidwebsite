@@ -35,24 +35,28 @@ test('renders clear StoryBrand hero, unified CTAs, Guide authority, and zero jar
   expect(screen.queryByText(/Own Link/i)).not.toBeInTheDocument();
 });
 
-test('completes the 60-second Car Compartments lesson and backwards memory test', async () => {
+test('completes the continuous animated visual lesson and backwards memory test', async () => {
   renderHomeWithWaitlist();
 
-  // Start the 60-second lesson
-  fireEvent.click(screen.getByRole('button', { name: /Start 60-Second Lesson/i }));
-  expect(await screen.findByText(/Fire Hydrant/i)).toBeInTheDocument();
+  // Start the continuous visual video from 0:00 (Act 1 Intro)
+  fireEvent.click(screen.getByRole('button', { name: /Play Visual Lesson/i }));
+  expect(await screen.findByRole('slider', { name: /Video timeline/i })).toBeInTheDocument();
+  expect(screen.getByText(/Visual Memory Intro/i)).toBeInTheDocument();
 
-  // Walk through all 5 compartments (1 -> 5)
-  fireEvent.click(screen.getByRole('button', { name: /Next: Car Hood/i }));
-  expect(screen.getByText(/Floating Balloons/i)).toBeInTheDocument();
+  // Jump across all 5 video chapters (#1 -> #5) via chapter tabs
+  fireEvent.click(screen.getByRole('tab', { name: /#1 Front Grille/i }));
+  expect(await screen.findByRole('heading', { name: /Fire Hydrant/i })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /Next: Windshield/i }));
-  expect(screen.getByText(/Glowing Light Bulb/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /#2 Car Hood/i }));
+  expect(screen.getByRole('heading', { name: /Floating Balloons/i })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /Next: Dashboard/i }));
-  expect(screen.getByText(/Squished Berries/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /#3 Windshield/i }));
+  expect(screen.getByRole('heading', { name: /Glowing Light Bulb/i })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /Next: Rear Trunk/i }));
+  fireEvent.click(screen.getByRole('tab', { name: /#4 Dashboard/i }));
+  expect(screen.getByRole('heading', { name: /Squished Berries/i })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('tab', { name: /#5 Rear Trunk/i }));
   expect(screen.getByRole('heading', { name: /Wild Boar/i })).toBeInTheDocument();
 
   // Begin Backwards Memory Test (#5 -> #1)

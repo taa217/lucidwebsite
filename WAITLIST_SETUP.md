@@ -55,15 +55,15 @@ When launching ads, append UTM tags to `https://mylucid.space/` so every signup 
 
 ## Adding Realistic Human Tutor Voice (ElevenLabs — $0 Free Tier)
 
-The 60-second visual memory lesson **never uses robotic browser speech**. Instead, it automatically plays static studio `.mp3` clips from `public/audio/lesson/` as soon as they exist (zero runtime API cost, zero exposed API keys, instant playback on mobile & desktop).
+The animated visual memory video **never uses robotic browser speech**. Instead, it streams a single continuous studio master voiceover (`public/audio/lesson/master-lesson.mp3`) plus a celebratory victory clip (`complete.mp3`), synced to exact millisecond word-level timestamps in [`src/components/memory-lesson/generatedTimeline.ts`](./src/components/memory-lesson/generatedTimeline.ts) (zero runtime API cost, zero exposed API keys, instant playback on mobile & desktop).
 
-The full 8-clip lesson script is only ~1,000 characters — **10× smaller than ElevenLabs’ free 10,000-character/month tier**:
+To regenerate the narration (default voice: **Liam** `TX3LPaxmHKxFdv7VOQHJ`) and automatically re-sync all animation cue timestamps and on-video kinetic subtitles:
 
 ```bash
 ELEVENLABS_API_KEY="sk_your_key" node scripts/generate-elevenlabs-audio.mjs
 ```
 
-Or paste the 8 short lines from [`scripts/generate-elevenlabs-audio.mjs`](./scripts/generate-elevenlabs-audio.mjs) into ElevenLabs’ web studio (or record your own warm voice!) and save them as `intro.mp3`, `spot-1.mp3` … `spot-5.mp3`, `recall.mp3`, and `complete.mp3` inside `public/audio/lesson/`.
+The full continuous script + victory clip is ~1,350 characters — easily fitting inside ElevenLabs’ free 10,000-character/month tier.
 
 ---
 

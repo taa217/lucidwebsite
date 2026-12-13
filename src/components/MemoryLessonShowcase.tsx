@@ -7,8 +7,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  SkipBack,
-  SkipForward,
   Sparkles,
   Volume2,
   VolumeX,
@@ -17,41 +15,82 @@ import { useWaitlist } from '../context/WaitlistContext';
 import { trackEvent } from '../services/analytics';
 import { CinematicCarCanvas } from './memory-lesson/CinematicCarCanvas';
 import {
+  MASTER_CUES,
+  MASTER_SUBTITLES,
+  MASTER_VOICE_NAME,
+  type SubtitleLine,
+} from './memory-lesson/generatedTimeline';
+import {
   BACKWARDS_ORDER,
-  LESSON_EXTRA_CLIPS,
   MEMORY_COMPARTMENTS,
+  VIDEO_CHAPTERS,
+  getActiveStopIndexAtTime,
   type LessonPhase,
 } from './memory-lesson/lessonData';
+import { cinemaSfx } from './memory-lesson/soundEffects';
 
-export { MEMORY_COMPARTMENTS, LESSON_EXTRA_CLIPS } from './memory-lesson/lessonData';
+export { MEMORY_COMPARTMENTS } from './memory-lesson/lessonData';
 export type { LessonCompartment } from './memory-lesson/lessonData';
+
+function formatTime(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+}
+
+function findActiveSubtitleIndex(timeSec: number): number {
+  for (let i = 0; i < MASTER_SUBTITLES.length; i += 1) {
+    const line = MASTER_SUBTITLES[i];
+    const nextStart = i < MASTER_SUBTITLES.length - 1 ? MASTER_SUBTITLES[i + 1].start : line.end + 0.8;
+    if (timeSec >= line.start - 0.08 && timeSec < nextStart) {
+      return i;
+    }
+  }
+  return MASTER_SUBTITLES.length - 1;
+}
+
+const IS_TEST_ENV =
+  typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'test';
 
 export const MemoryLessonShowcase: React.FC = () => {
   const { openWaitlistModal, markDemoInteracted } = useWaitlist();
 
-  const [phase, setPhase] = useState<LessonPhase>('intro');
-  const [stepIdx, setStepIdx] = useState<number>(0);
+  const [phase, setPhase] = useState<LessonPhase>('poster');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [audioAvailable, setAudioAvailable] = useState<boolean>(!IS_TEST_ENV);
+  const [isAudioSpeaking, setIsAudioSpeaking] = useState<boolean>(false);
+
+  // Discrete UI state synced gently from the continuous 60fps clock (never 60Hz setState!)
+  const [displaySeconds, setDisplaySeconds] = useState<number>(0);
+  const [activeStopIdx, setActiveStopIdx] = useState<number>(-1);
+  const [activeSubIdx, setActiveSubIdx] = useState<number>(0);
+  const [activeWordIdx, setActiveWordIdx] = useState<number>(0);
+
+  // Backwards Recall Test state
   const [recallPos, setRecallPos] = useState<number>(0);
   const [recallAnswers, setRecallAnswers] = useState<Record<number, boolean>>({});
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [showHint, setShowHint] = useState<boolean>(false);
 
-  // ElevenLabs pre-rendered studio voice playback (zero browser speechSynthesis!)
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [audioAvailable, setAudioAvailable] = useState<boolean>(false);
-  const [isAudioSpeaking, setIsAudioSpeaking] = useState<boolean>(false);
-  const [litWordCount, setLitWordCount] = useState<number>(999);
-
+  // High-frequency refs (zero React re-renders during 60fps playback!)
+  const videoTimeRef = useRef<number>(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioBlockedRef = useRef<boolean>(false);
-  const preloadCacheRef = useRef<Record<string, HTMLAudioElement>>({});
-  const clipProgressRef = useRef<number>(0);
-  const progressBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const silentElapsedRef = useRef<number>(0);
+  const audioReadyRef = useRef<boolean>(false);
+  const pendingAudioSeekRef = useRef<number | null>(null);
+  const scrubberFillRef = useRef<HTMLSpanElement | null>(null);
+  const scrubberThumbRef = useRef<HTMLSpanElement | null>(null);
+  const scrubberTrackRef = useRef<HTMLDivElement | null>(null);
+  const isScrubbingRef = useRef<boolean>(false);
+  const lastDiscreteSyncRef = useRef({ sec: -1, stop: -2, sub: -1, word: -1 });
+  const visitedStopsRef = useRef<Set<number>>(new Set());
+
+  const totalDuration = MASTER_CUES.totalDuration;
 
   const getOrCreatePlayer = useCallback((): HTMLAudioElement | null => {
-    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (IS_TEST_ENV || typeof window === 'undefined' || typeof Audio === 'undefined') return null;
     if (!audioRef.current) {
       const el = new Audio();
       el.preload = 'auto';
@@ -60,63 +99,30 @@ export const MemoryLessonShowcase: React.FC = () => {
     return audioRef.current;
   }, []);
 
-  const activeCompartment =
-    phase === 'recall'
-      ? MEMORY_COMPARTMENTS[BACKWARDS_ORDER[recallPos]]
-      : MEMORY_COMPARTMENTS[stepIdx];
-
-  const activeNarration =
-    phase === 'intro'
-      ? LESSON_EXTRA_CLIPS.intro
-      : phase === 'learn'
-      ? MEMORY_COMPARTMENTS[stepIdx].narration
-      : phase === 'recall'
-      ? LESSON_EXTRA_CLIPS.recall
-      : LESSON_EXTRA_CLIPS.complete;
-
-  const activeClipId =
-    phase === 'learn'
-      ? MEMORY_COMPARTMENTS[stepIdx].clipId
-      : phase === 'recall' && recallPos === 0
-      ? 'recall'
-      : phase === 'complete'
-      ? 'complete'
-      : null;
-
-  const activeNarrationRef = useRef<string>(activeNarration);
-  activeNarrationRef.current = activeNarration;
-
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  isPlayingRef.current = isPlaying;
-
-  // Update the 5-segment YouTube/Stories chapter progress bar directly via DOM transforms (60fps, zero React re-renders)
-  const syncProgressBars = useCallback(
-    (currentStep: number, progress01: number, currentPhase: LessonPhase) => {
-      for (let i = 0; i < MEMORY_COMPARTMENTS.length; i += 1) {
-        const el = progressBarRefs.current[i];
-        if (!el) continue;
-        let fill = 0;
-        if (currentPhase === 'recall' || currentPhase === 'complete') {
-          fill = 1;
-        } else if (currentPhase === 'learn') {
-          if (i < currentStep) fill = 1;
-          else if (i === currentStep) fill = Math.max(0, Math.min(1, progress01));
-        }
-        el.style.transform = `scaleX(${fill})`;
+  const syncScrubberDom = useCallback(
+    (timeSec: number) => {
+      const ratio = Math.max(0, Math.min(1, timeSec / totalDuration));
+      if (scrubberFillRef.current) {
+        scrubberFillRef.current.style.transform = `scaleX(${ratio})`;
+      }
+      if (scrubberThumbRef.current) {
+        scrubberThumbRef.current.style.left = `${ratio * 100}%`;
       }
     },
-    [],
+    [totalDuration],
   );
 
   const stopAudio = useCallback(() => {
+    pendingAudioSeekRef.current = null;
     if (audioRef.current) {
       try {
+        audioRef.current.onloadedmetadata = null;
+        audioRef.current.onplaying = null;
         audioRef.current.onended = null;
-        audioRef.current.ontimeupdate = null;
         audioRef.current.onplay = null;
+        audioRef.current.onpause = null;
         audioRef.current.onerror = null;
         audioRef.current.pause();
-        audioRef.current.currentTime = 0;
       } catch {
         // ignore jsdom unimplemented pause
       }
@@ -124,175 +130,165 @@ export const MemoryLessonShowcase: React.FC = () => {
     setIsAudioSpeaking(false);
   }, []);
 
-  // Preload an upcoming ElevenLabs clip so scene transitions have 0ms dead air
-  const preloadClip = useCallback((clipId: string | null) => {
-    if (!clipId || typeof window === 'undefined' || typeof Audio === 'undefined') return;
-    if (preloadCacheRef.current[clipId]) return;
-    try {
-      const src = `${process.env.PUBLIC_URL || ''}/audio/lesson/${clipId}.mp3`;
-      const el = new Audio();
-      el.preload = 'auto';
-      el.src = src;
-      preloadCacheRef.current[clipId] = el;
-    } catch {
-      // ignore in non-browser environments
+  // Warm-preload the bundled ElevenLabs master MP3 on mount so clicking Play starts with zero lag
+  useEffect(() => {
+    if (IS_TEST_ENV || typeof window === 'undefined') return;
+    const p = getOrCreatePlayer();
+    const masterUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/master-lesson.mp3`;
+    if (p && !p.src) {
+      p.src = masterUrl;
     }
-  }, []);
+  }, [getOrCreatePlayer]);
 
-  // Probe once whether pre-rendered ElevenLabs MP3 clips are available
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-    let cancelled = false;
-    const probeUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/spot-1.mp3`;
-    fetch(probeUrl, { method: 'HEAD' })
-      .then((res) => {
-        if (cancelled) return;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (res.ok && (ct.includes('audio') || ct.includes('mpeg') || ct.includes('octet-stream'))) {
-          setAudioAvailable(true);
-          preloadClip('spot-1');
-          preloadClip('spot-2');
-        }
-      })
-      .catch(() => {
-        // Static MP3s unavailable — cinema timer mode still plays seamlessly
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [preloadClip]);
-
-  // Clean up audio element on unmount
-  useEffect(() => {
-    return () => {
-      stopAudio();
-    };
+    return () => stopAudio();
   }, [stopAudio]);
 
-  // Advance cleanly to next stop or straight into Backwards Memory Test
-  const advanceLearnStep = useCallback(() => {
-    setStepIdx((prev) => {
-      if (prev < MEMORY_COMPARTMENTS.length - 1) {
-        const nextIdx = prev + 1;
-        const nextComp = MEMORY_COMPARTMENTS[nextIdx];
-        trackEvent('memory_lesson_step_viewed', {
-          step_id: nextComp.id,
-          spot: nextComp.spot,
-          element: nextComp.element,
-          auto_advanced: true,
-        });
-        return nextIdx;
+  const enterBackwardsRecall = useCallback(() => {
+    stopAudio();
+    trackEvent('memory_lesson_recall_started');
+    setIsPlaying(false);
+    setPhase('recall');
+    setRecallPos(0);
+    setSelectedChoice(null);
+    setShowHint(false);
+  }, [stopAudio]);
+
+  const attachMasterAudioHandlers = useCallback(
+    (player: HTMLAudioElement) => {
+      player.onloadedmetadata = () => {
+        const hasDuration = Number.isFinite(player.duration) && player.duration > 0;
+        audioReadyRef.current = hasDuration;
+        if (hasDuration && pendingAudioSeekRef.current !== null) {
+          try {
+            player.currentTime = pendingAudioSeekRef.current;
+          } catch {
+            // ignore seek error before buffer ready
+          }
+        }
+      };
+      player.onplaying = () => {
+        const hasDuration = Number.isFinite(player.duration) && player.duration > 0;
+        audioReadyRef.current = hasDuration;
+        if (!hasDuration || player.error) return;
+        audioBlockedRef.current = false;
+        setAudioAvailable(true);
+        setIsAudioSpeaking(true);
+      };
+      player.onplay = null;
+      player.onpause = () => setIsAudioSpeaking(false);
+      player.onended = () => {
+        setIsAudioSpeaking(false);
+        enterBackwardsRecall();
+      };
+      player.onerror = () => {
+        audioBlockedRef.current = true;
+        audioReadyRef.current = false;
+        pendingAudioSeekRef.current = null;
+        setAudioAvailable(false);
+        setIsAudioSpeaking(false);
+      };
+    },
+    [enterBackwardsRecall],
+  );
+
+  const syncDiscreteUiForTime = useCallback((t: number) => {
+    const sec = Math.floor(t);
+    const stop = getActiveStopIndexAtTime(t);
+    const subIdx = findActiveSubtitleIndex(t);
+    const line: SubtitleLine | undefined = MASTER_SUBTITLES[subIdx];
+    let wIdx = 0;
+    if (line) {
+      for (let i = 0; i < line.words.length; i += 1) {
+        if (t >= line.words[i].start - 0.05) {
+          wIdx = i;
+        }
       }
-      // Finished Stop 5 -> seamlessly enter Backwards Recall!
-      trackEvent('memory_lesson_recall_started');
-      setPhase('recall');
-      setRecallPos(0);
-      setSelectedChoice(null);
-      setShowHint(false);
-      setIsPlaying(false);
-      return prev;
-    });
+    }
+
+    const prev = lastDiscreteSyncRef.current;
+    if (sec !== prev.sec) {
+      prev.sec = sec;
+      setDisplaySeconds(sec);
+    }
+    if (stop !== prev.stop) {
+      prev.stop = stop;
+      setActiveStopIdx(stop);
+      if (stop >= 0 && !visitedStopsRef.current.has(stop)) {
+        visitedStopsRef.current.add(stop);
+        const comp = MEMORY_COMPARTMENTS[stop];
+        trackEvent('memory_lesson_step_viewed', {
+          step_id: comp.id,
+          spot: comp.spot,
+          element: comp.element,
+        });
+      }
+    }
+    if (subIdx !== prev.sub) {
+      prev.sub = subIdx;
+      setActiveSubIdx(subIdx);
+    }
+    if (wIdx !== prev.word) {
+      prev.word = wIdx;
+      setActiveWordIdx(wIdx);
+    }
   }, []);
 
-  // Main ElevenLabs Audio + Preload controller (reuses single unlocked HTMLAudioElement)
-  useEffect(() => {
-    stopAudio();
-    audioBlockedRef.current = false;
-    clipProgressRef.current = 0;
-    silentElapsedRef.current = 0;
-    syncProgressBars(stepIdx, 0, phase);
-    setLitWordCount(activeNarrationRef.current.split(' ').length);
+  // Seek both video timeline AND Liam's audio synchronously to any exact timestamp
+  const seekToTime = useCallback(
+    (targetSec: number, autoPlay = true) => {
+      const clamped = Math.max(0, Math.min(totalDuration - 0.05, targetSec));
+      videoTimeRef.current = clamped;
+      syncScrubberDom(clamped);
+      syncDiscreteUiForTime(clamped);
 
-    if (phase === 'intro' || !activeClipId) return;
-    if (phase === 'learn' && !isPlayingRef.current) return;
-
-    // Preload the next clip in sequence
-    if (phase === 'learn') {
-      const nextClip =
-        stepIdx < MEMORY_COMPARTMENTS.length - 1
-          ? MEMORY_COMPARTMENTS[stepIdx + 1].clipId
-          : 'recall';
-      preloadClip(nextClip);
-    } else if (phase === 'recall') {
-      preloadClip('complete');
-    }
-
-    if (!audioAvailable || !soundEnabled) {
-      return;
-    }
-
-    const audio = getOrCreatePlayer();
-    if (!audio) return;
-
-    const src = `${process.env.PUBLIC_URL || ''}/audio/lesson/${activeClipId}.mp3`;
-    try {
-      audio.src = src;
-      audio.currentTime = 0;
-
-      audio.onplay = () => {
-        audioBlockedRef.current = false;
-        setIsAudioSpeaking(true);
-        setLitWordCount(2);
-      };
-
-      audio.ontimeupdate = () => {
-        if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
-          const ratio = Math.min(1, audio.currentTime / audio.duration);
-          clipProgressRef.current = ratio;
-          syncProgressBars(stepIdx, ratio, phase);
-          const totalWords = activeNarrationRef.current.split(' ').length;
-          setLitWordCount(Math.max(2, Math.ceil(ratio * totalWords)));
+      const audio = getOrCreatePlayer();
+      const masterUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/master-lesson.mp3`;
+      if (audio && audioAvailable && !audioBlockedRef.current && !audio.error && phase === 'video') {
+        try {
+          if (!audio.src || !audio.src.endsWith('master-lesson.mp3')) {
+            audio.src = masterUrl;
+          }
+          attachMasterAudioHandlers(audio);
+          const canSeekNow =
+            audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0;
+          if (canSeekNow) {
+            pendingAudioSeekRef.current = clamped;
+            if (Math.abs((audio.currentTime || 0) - clamped) > 0.12) {
+              audio.currentTime = clamped;
+            }
+          } else {
+            pendingAudioSeekRef.current = clamped;
+          }
+          if (autoPlay && soundEnabled && canSeekNow) {
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => {
+                audioBlockedRef.current = true;
+              });
+            }
+          }
+        } catch {
+          // ignore
         }
-      };
-
-      audio.onended = () => {
-        setIsAudioSpeaking(false);
-        clipProgressRef.current = 1;
-        syncProgressBars(stepIdx, 1, phase);
-        setLitWordCount(activeNarrationRef.current.split(' ').length);
-        if (phase === 'learn') {
-          advanceLearnStep();
-        }
-      };
-
-      audio.onerror = () => {
-        audioBlockedRef.current = true;
-        setIsAudioSpeaking(false);
-        setLitWordCount(activeNarrationRef.current.split(' ').length);
-      };
-
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          audioBlockedRef.current = true;
-          setIsAudioSpeaking(false);
-          setLitWordCount(activeNarrationRef.current.split(' ').length);
-        });
       }
-    } catch {
-      audioBlockedRef.current = true;
-      setIsAudioSpeaking(false);
-    }
+      if (autoPlay) setIsPlaying(true);
+    },
+    [
+      attachMasterAudioHandlers,
+      audioAvailable,
+      getOrCreatePlayer,
+      phase,
+      soundEnabled,
+      syncDiscreteUiForTime,
+      syncScrubberDom,
+      totalDuration,
+    ],
+  );
 
-    return () => {
-      stopAudio();
-    };
-  }, [
-    phase,
-    stepIdx,
-    activeClipId,
-    audioAvailable,
-    soundEnabled,
-    getOrCreatePlayer,
-    preloadClip,
-    stopAudio,
-    syncProgressBars,
-    advanceLearnStep,
-  ]);
-
-  // Smooth 60fps master fallback timeline clock (drives progress & auto-advance when muted or autoplay-blocked)
+  // Master 60fps video clock: syncs cleanly to audio.currentTime when playing audio, or runs smooth fallback clock when muted
   useEffect(() => {
-    if (phase !== 'learn' || !isPlaying) return;
+    if (phase !== 'video' || !isPlaying) return;
     let rafId = 0;
     let lastTs = 0;
 
@@ -305,62 +301,150 @@ export const MemoryLessonShowcase: React.FC = () => {
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
 
+      if (isScrubbingRef.current) return;
+
       const audio = audioRef.current;
-      // If real audio is actively playing, let audio.currentTime drive the 60fps bar smoothly
-      if (audio && !audio.paused && audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
-        const ratio = Math.min(1, audio.currentTime / audio.duration);
-        clipProgressRef.current = ratio;
-        syncProgressBars(stepIdx, ratio, 'learn');
+      const hasValidAudio = Boolean(
+        audioAvailable &&
+          soundEnabled &&
+          !audioBlockedRef.current &&
+          audioReadyRef.current &&
+          audio &&
+          !audio.error &&
+          !audio.paused &&
+          !audio.ended &&
+          !audio.seeking &&
+          audio.readyState >= 2 &&
+          Number.isFinite(audio.duration) &&
+          audio.duration > 0,
+      );
+
+      let nextT = videoTimeRef.current + dt;
+      if (hasValidAudio && audio) {
+        if (pendingAudioSeekRef.current !== null) {
+          if (Math.abs(audio.currentTime - pendingAudioSeekRef.current) < 0.45) {
+            pendingAudioSeekRef.current = null;
+            nextT = audio.currentTime;
+          }
+        } else {
+          nextT = audio.currentTime;
+        }
+      }
+
+      if (nextT >= totalDuration) {
+        videoTimeRef.current = totalDuration;
+        syncScrubberDom(totalDuration);
+        cancelAnimationFrame(rafId);
+        enterBackwardsRecall();
         return;
       }
 
-      // Otherwise drive smoothly with our silent cinema clock so muted viewers still get a true video!
-      if (!soundEnabled || !audioAvailable || audioBlockedRef.current) {
-        const duration = MEMORY_COMPARTMENTS[stepIdx].fallbackDuration;
-        silentElapsedRef.current += dt;
-        const ratio = Math.min(1, silentElapsedRef.current / duration);
-        clipProgressRef.current = ratio;
-        syncProgressBars(stepIdx, ratio, 'learn');
-        if (ratio >= 1) {
-          cancelAnimationFrame(rafId);
-          advanceLearnStep();
-        }
-      }
+      videoTimeRef.current = nextT;
+      syncScrubberDom(nextT);
+      syncDiscreteUiForTime(nextT);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, stepIdx, isPlaying, soundEnabled, audioAvailable, syncProgressBars, advanceLearnStep]);
+  }, [
+    phase,
+    isPlaying,
+    audioAvailable,
+    soundEnabled,
+    totalDuration,
+    syncScrubberDom,
+    syncDiscreteUiForTime,
+    enterBackwardsRecall,
+  ]);
+
+  // Play Liam's celebratory victory clip on Complete phase
+  useEffect(() => {
+    if (phase !== 'complete' || !audioAvailable || !soundEnabled) return;
+    const player = getOrCreatePlayer();
+    if (!player) return;
+    const completeUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/complete.mp3`;
+    try {
+      player.src = completeUrl;
+      player.currentTime = 0;
+      player.onplaying = () => setIsAudioSpeaking(true);
+      player.onplay = null;
+      player.onpause = () => setIsAudioSpeaking(false);
+      player.onended = () => setIsAudioSpeaking(false);
+      player.onerror = () => setIsAudioSpeaking(false);
+      const p = player.play();
+      if (p && typeof p.catch === 'function') p.catch(() => setIsAudioSpeaking(false));
+    } catch {
+      setIsAudioSpeaking(false);
+    }
+    return () => stopAudio();
+  }, [phase, audioAvailable, soundEnabled, getOrCreatePlayer, stopAudio]);
+
+  // Start the continuous studio video from 0:00 (directly inside user click gesture -> 100% iOS Safari safe!)
+  const startMasterVideo = useCallback(
+    (fromTime = 0) => {
+      markDemoInteracted('memory_lesson');
+      cinemaSfx.unlock();
+      visitedStopsRef.current.clear();
+      lastDiscreteSyncRef.current = { sec: -1, stop: -2, sub: -1, word: -1 };
+      videoTimeRef.current = fromTime;
+      syncScrubberDom(fromTime);
+      syncDiscreteUiForTime(fromTime);
+
+      audioBlockedRef.current = false;
+      pendingAudioSeekRef.current = fromTime > 0 ? fromTime : null;
+      const player = getOrCreatePlayer();
+      const masterUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/master-lesson.mp3`;
+
+      if (player && soundEnabled) {
+        try {
+          if (!player.src || !player.src.endsWith('master-lesson.mp3')) {
+            audioReadyRef.current = false;
+            player.src = masterUrl;
+          }
+          attachMasterAudioHandlers(player);
+          if (player.readyState >= 1 && Number.isFinite(player.duration) && player.duration > 0) {
+            audioReadyRef.current = true;
+            player.currentTime = fromTime;
+          }
+          const p = player.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              audioBlockedRef.current = true;
+              setIsAudioSpeaking(false);
+            });
+          }
+        } catch {
+          audioBlockedRef.current = true;
+        }
+      }
+
+      setPhase('video');
+      setIsPlaying(true);
+      setRecallPos(0);
+      setRecallAnswers({});
+      setSelectedChoice(null);
+      setShowHint(false);
+    },
+    [
+      attachMasterAudioHandlers,
+      getOrCreatePlayer,
+      markDemoInteracted,
+      soundEnabled,
+      syncDiscreteUiForTime,
+      syncScrubberDom,
+    ],
+  );
 
   const handleStartLesson = () => {
-    markDemoInteracted('memory_lesson');
     trackEvent('memory_lesson_started', {
       voice_available: audioAvailable,
       sound_enabled: soundEnabled,
     });
-    // Touch/unlock persistent audio element synchronously inside user click gesture for iOS Safari
-    if (audioAvailable && soundEnabled) {
-      const player = getOrCreatePlayer();
-      if (player) {
-        try {
-          player.src = `${process.env.PUBLIC_URL || ''}/audio/lesson/spot-1.mp3`;
-          player.load();
-        } catch {
-          // ignore
-        }
-      }
-    }
-    setPhase('learn');
-    setStepIdx(0);
-    setIsPlaying(true);
-    setRecallPos(0);
-    setRecallAnswers({});
-    setSelectedChoice(null);
-    setShowHint(false);
+    startMasterVideo(0);
   };
 
   const handleTogglePlay = () => {
-    if (phase !== 'learn') return;
+    if (phase !== 'video') return;
     if (isPlaying) {
       setIsPlaying(false);
       if (audioRef.current) {
@@ -371,63 +455,116 @@ export const MemoryLessonShowcase: React.FC = () => {
         }
       }
       setIsAudioSpeaking(false);
-      trackEvent('memory_lesson_paused', { step_id: MEMORY_COMPARTMENTS[stepIdx].id });
+      trackEvent('memory_lesson_paused', { timestamp_sec: Math.round(videoTimeRef.current) });
     } else {
       setIsPlaying(true);
-      if (audioRef.current && soundEnabled && audioAvailable) {
-        const p = audioRef.current.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+      const player = getOrCreatePlayer();
+      const masterUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/master-lesson.mp3`;
+      if (player && audioAvailable && !audioBlockedRef.current && !player.error && soundEnabled) {
+        try {
+          if (!player.src || !player.src.endsWith('master-lesson.mp3')) {
+            audioReadyRef.current = false;
+            player.src = masterUrl;
+          }
+          attachMasterAudioHandlers(player);
+          pendingAudioSeekRef.current = videoTimeRef.current;
+          if (player.readyState >= 1 && Number.isFinite(player.duration) && player.duration > 0) {
+            player.currentTime = videoTimeRef.current;
+          }
+          const p = player.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              audioBlockedRef.current = true;
+            });
+          }
+        } catch {
+          audioBlockedRef.current = true;
+        }
       }
-    }
-  };
-
-  const handleJumpToStep = (targetIdx: number) => {
-    if (targetIdx < 0 || targetIdx >= MEMORY_COMPARTMENTS.length) return;
-    markDemoInteracted('memory_lesson');
-    const comp = MEMORY_COMPARTMENTS[targetIdx];
-    trackEvent('memory_lesson_step_viewed', {
-      step_id: comp.id,
-      spot: comp.spot,
-      element: comp.element,
-      auto_advanced: false,
-    });
-    setStepIdx(targetIdx);
-    setIsPlaying(true);
-  };
-
-  const handleNextStop = () => {
-    markDemoInteracted('memory_lesson');
-    if (stepIdx < MEMORY_COMPARTMENTS.length - 1) {
-      handleJumpToStep(stepIdx + 1);
-    } else {
-      stopAudio();
-      trackEvent('memory_lesson_recall_started');
-      setPhase('recall');
-      setRecallPos(0);
-      setSelectedChoice(null);
-      setShowHint(false);
-      setIsPlaying(false);
-    }
-  };
-
-  const handlePrevStop = () => {
-    if (stepIdx > 0) {
-      handleJumpToStep(stepIdx - 1);
     }
   };
 
   const handleToggleSound = () => {
     if (soundEnabled) {
-      stopAudio();
       setSoundEnabled(false);
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+        } catch {
+          // ignore
+        }
+      }
+      setIsAudioSpeaking(false);
     } else {
       setSoundEnabled(true);
+      cinemaSfx.unlock();
+      if (phase === 'video' && isPlaying && audioAvailable) {
+        const player = getOrCreatePlayer();
+        const masterUrl = `${process.env.PUBLIC_URL || ''}/audio/lesson/master-lesson.mp3`;
+        if (player && !player.error) {
+          try {
+            if (!player.src || !player.src.endsWith('master-lesson.mp3')) {
+              audioReadyRef.current = false;
+              player.src = masterUrl;
+            }
+            attachMasterAudioHandlers(player);
+            pendingAudioSeekRef.current = videoTimeRef.current;
+            if (player.readyState >= 1 && Number.isFinite(player.duration) && player.duration > 0) {
+              player.currentTime = videoTimeRef.current;
+            }
+            audioBlockedRef.current = false;
+            const p = player.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => {
+                audioBlockedRef.current = true;
+              });
+            }
+          } catch {
+            audioBlockedRef.current = true;
+          }
+        }
+      }
     }
+  };
+
+  const handleJumpToCompartment = (compIdx: number) => {
+    const comp = MEMORY_COMPARTMENTS[compIdx];
+    if (!comp) return;
+    trackEvent('memory_lesson_scrubbed', { target: `stop-${comp.id}` });
+    seekToTime(comp.startTime + 0.05, true);
+  };
+
+  // Pointer drag / click scrubbing on the continuous video timeline bar
+  const seekFromClientX = (clientX: number) => {
+    const track = scrubberTrackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    seekToTime(ratio * totalDuration, isPlaying);
+  };
+
+  const handleScrubPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    isScrubbingRef.current = true;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    seekFromClientX(event.clientX);
+  };
+
+  const handleScrubPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isScrubbingRef.current) return;
+    seekFromClientX(event.clientX);
+  };
+
+  const handleScrubPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isScrubbingRef.current) return;
+    isScrubbingRef.current = false;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    trackEvent('memory_lesson_scrubbed', { timestamp_sec: Math.round(videoTimeRef.current) });
   };
 
   const handlePickRecallChoice = (choice: string) => {
     if (selectedChoice !== null) return;
     markDemoInteracted('memory_lesson');
+    cinemaSfx.unlock();
     const target = MEMORY_COMPARTMENTS[BACKWARDS_ORDER[recallPos]];
     const isCorrect = choice === target.element;
     trackEvent('memory_lesson_recall_answered', {
@@ -459,38 +596,36 @@ export const MemoryLessonShowcase: React.FC = () => {
   };
 
   const handleReplay = () => {
-    stopAudio();
     trackEvent('memory_lesson_replayed');
-    setPhase('learn');
-    setStepIdx(0);
-    setIsPlaying(true);
-    setRecallPos(0);
-    setRecallAnswers({});
-    setSelectedChoice(null);
-    setShowHint(false);
+    startMasterVideo(0);
   };
 
+  const recallTarget = MEMORY_COMPARTMENTS[BACKWARDS_ORDER[recallPos]];
+  const activeVideoComp = activeStopIdx >= 0 ? MEMORY_COMPARTMENTS[activeStopIdx] : null;
+  const activeSubtitle = MASTER_SUBTITLES[activeSubIdx];
   const correctCount = Object.values(recallAnswers).filter(Boolean).length;
-  const captionWords = activeNarration.split(' ');
 
   return (
     <div className="ml-shell ml-cinema-shell" id="memory-lesson-stage">
-      {/* 1. Cinema Top Bar */}
+      {/* 1. Minimal Studio Header Bar */}
       <div className="ml-chrome">
         <div className="ml-chrome__left">
-          <span className={`ml-live-dot ${isPlaying || phase === 'recall' ? 'pulsing' : ''}`} aria-hidden="true" />
-          <span className="ml-chrome__title">60-Second Animated Visual Lesson</span>
+          <span
+            className={`ml-live-dot ${isPlaying || phase === 'recall' ? 'pulsing' : ''}`}
+            aria-hidden="true"
+          />
+          <span className="ml-chrome__title">60-Second Interactive Visual Lesson</span>
         </div>
 
         <div className="ml-chrome__right">
-          <div className="ml-phase-pills" aria-label="Lesson progress">
-            <span className={`ml-phase-pill ${phase === 'intro' ? 'active' : 'done'}`}>1. Challenge</span>
+          <div className="ml-phase-pills" aria-label="Lesson stages">
+            <span className={`ml-phase-pill ${phase === 'poster' ? 'active' : 'done'}`}>1. Intro</span>
             <span
               className={`ml-phase-pill ${
-                phase === 'learn' ? 'active' : phase === 'recall' || phase === 'complete' ? 'done' : ''
+                phase === 'video' ? 'active' : phase === 'recall' || phase === 'complete' ? 'done' : ''
               }`}
             >
-              2. Watch Story
+              2. Watch Video
             </span>
             <span
               className={`ml-phase-pill ${
@@ -505,7 +640,7 @@ export const MemoryLessonShowcase: React.FC = () => {
             type="button"
             className={`ml-sound-btn ${soundEnabled ? 'active' : ''}`}
             onClick={handleToggleSound}
-            aria-label={soundEnabled ? 'Mute tutor voice' : 'Unmute tutor voice'}
+            aria-label={soundEnabled ? 'Mute voiceover' : 'Unmute voiceover'}
           >
             {isAudioSpeaking && soundEnabled ? (
               <span className="ml-eq-bars" aria-hidden="true">
@@ -519,72 +654,134 @@ export const MemoryLessonShowcase: React.FC = () => {
               <VolumeX size={14} aria-hidden="true" />
             )}
             <span>
-              {!soundEnabled ? 'Muted' : isAudioSpeaking ? 'Alice speaking' : 'Voice on'}
+              {!soundEnabled
+                ? 'Muted'
+                : isAudioSpeaking
+                ? `${MASTER_VOICE_NAME} speaking`
+                : 'Sound on'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* 2. Widescreen 60fps Motion Canvas Viewport */}
-      <div className="ml-viewport">
+      {/* 2. Widescreen 60fps Continuous Video Viewport */}
+      <div
+        className={`ml-viewport ${phase === 'video' ? 'ml-viewport--clickable' : ''}`}
+        onClick={() => {
+          if (phase === 'video') handleTogglePlay();
+        }}
+      >
         <CinematicCarCanvas
           phase={phase}
-          stepIdx={stepIdx}
-          recallPos={recallPos}
+          videoTimeRef={videoTimeRef}
           isPlaying={isPlaying}
-          clipProgressRef={clipProgressRef}
+          soundEnabled={soundEnabled}
+          recallPos={recallPos}
           recallAnswers={recallAnswers}
           recallRevealed={selectedChoice !== null}
-          onSelectCompartment={handleJumpToStep}
+          onSelectCompartment={handleJumpToCompartment}
         />
 
-        {/* Floating HUD Top Overlay inside Cinema Frame (during Watch & Recall) */}
-        {(phase === 'learn' || phase === 'recall') && (
+        {/* Floating Minimal Scene Tag (Top-Left / Top-Right inside Video Frame) */}
+        {(phase === 'video' || phase === 'recall') && (
           <div className="ml-hud-top">
             <div className="ml-hud-pill">
               <span
                 className="ml-hud-pill__dot"
-                style={{ backgroundColor: activeCompartment.accent }}
+                style={{
+                  backgroundColor:
+                    phase === 'recall'
+                      ? '#F59E0B'
+                      : activeVideoComp
+                      ? activeVideoComp.accent
+                      : '#2DD4BF',
+                }}
                 aria-hidden="true"
               />
               <span>
-                {phase === 'learn'
-                  ? `Stop ${activeCompartment.id} of 5 · ${activeCompartment.spot}`
-                  : `Backwards Check ${recallPos + 1} of 5 · Spot #${activeCompartment.id}: ${activeCompartment.spot}`}
+                {phase === 'recall'
+                  ? `Backwards Test ${recallPos + 1} of 5 · Spot #${recallTarget.id}: ${recallTarget.spot}`
+                  : activeVideoComp
+                  ? `Stop ${activeVideoComp.id} of 5 · ${activeVideoComp.spot}`
+                  : displaySeconds >= MASTER_CUES.recapStart
+                  ? 'Full Visual Map · All 5 Locked In'
+                  : 'Visual Memory Intro'}
               </span>
             </div>
 
-            {phase === 'learn' && (
+            {phase === 'video' && activeVideoComp && (
               <h4 className="ml-hud-cue-badge">
-                <span>{activeCompartment.cueTitle}</span>
+                <span>{activeVideoComp.cueTitle}</span>
                 <span className="ml-hud-cue-arrow">→</span>
-                <strong style={{ color: activeCompartment.accent }}>
-                  {activeCompartment.element} ({activeCompartment.symbol})
+                <strong style={{ color: activeVideoComp.accent }}>
+                  {activeVideoComp.element} ({activeVideoComp.symbol})
                 </strong>
               </h4>
             )}
 
-            {phase === 'recall' && (
-              <span className="ml-recall-pill">5 → 4 → 3 → 2 → 1</span>
-            )}
+            {phase === 'recall' && <span className="ml-recall-pill">5 → 4 → 3 → 2 → 1</span>}
           </div>
         )}
 
-        {/* Phase 1: Cinema Video Poster Overlay (over live breathing 60fps car!) */}
+        {/* Centered Paused Indicator (YouTube / Vimeo feel when paused mid-video) */}
         <AnimatePresence>
-          {phase === 'intro' && (
+          {phase === 'video' && !isPlaying && (
             <motion.div
-              key="cinema-intro-overlay"
+              key="paused-pill"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.14 }}
+              className="ml-center-play-indicator"
+              aria-hidden="true"
+            >
+              <Play size={28} fill="currentColor" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* On-Video Reels / Apple-Style Kinetic Subtitles (Exact Millisecond Word Sync!) */}
+        {phase === 'video' && activeSubtitle && (
+          <div
+            className="ml-video-subtitles"
+            aria-live="off"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="ml-subtitle-pill">
+              {activeSubtitle.words.map((tw, idx) => (
+                <span
+                  key={`${activeSubIdx}-${idx}`}
+                  className={
+                    idx === activeWordIdx
+                      ? 'ml-sub-word current'
+                      : idx < activeWordIdx
+                      ? 'ml-sub-word spoken'
+                      : 'ml-sub-word upcoming'
+                  }
+                >
+                  {tw.word}{' '}
+                </span>
+              ))}
+            </p>
+          </div>
+        )}
+
+        {/* Phase 1: Cinema Video Thumbnail Poster (over live breathing 60fps car!) */}
+        <AnimatePresence>
+          {phase === 'poster' && (
+            <motion.div
+              key="cinema-poster-overlay"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22 }}
               className="ml-poster-overlay"
+              onClick={(e) => e.stopPropagation()}
             >
               <div className="ml-poster-card">
                 <div className="ml-intro__eyebrow">
                   <Sparkles size={13} aria-hidden="true" />
-                  <span>60-second animated lesson · Human voice</span>
+                  <span>Animated Visual Lesson · 1:20 · Turn Sound On</span>
                 </div>
 
                 <h3 className="ml-intro__title">
@@ -601,8 +798,8 @@ export const MemoryLessonShowcase: React.FC = () => {
                 </div>
 
                 <p className="ml-poster-desc">
-                  Press play and watch Lucid park each element inside a moving visual compartment
-                  on this car — then test your memory backwards.
+                  Press play to watch the full animated visual lesson from start to finish — then
+                  prove to your own brain that you can name all five backwards.
                 </p>
 
                 <button
@@ -611,8 +808,8 @@ export const MemoryLessonShowcase: React.FC = () => {
                   className="ml-btn-primary ml-btn-hero-play"
                   onClick={handleStartLesson}
                 >
-                  <Play size={16} fill="currentColor" aria-hidden="true" />
-                  <span>Start 60-Second Lesson</span>
+                  <Play size={17} fill="currentColor" aria-hidden="true" />
+                  <span>Play Visual Lesson</span>
                 </button>
               </div>
             </motion.div>
@@ -620,76 +817,58 @@ export const MemoryLessonShowcase: React.FC = () => {
         </AnimatePresence>
       </div>
 
-      {/* 3. Cinema Dock Below Canvas: Synchronized Captions + Video Transport OR Backwards Test OR Complete Card */}
+      {/* 3. Real Continuous Video Control Bar (Video Phase) OR Backwards Test OR Complete Card */}
       <div className="ml-dock">
         <AnimatePresence mode="wait">
-          {phase === 'learn' && (
+          {phase === 'video' && (
             <motion.div
-              key="dock-learn"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18 }}
-              className="ml-cinema-dock"
+              key="dock-video"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="ml-video-bar"
             >
-              {/* Synchronized Cinema Captions */}
-              <div className="ml-cinema-caption" aria-live="polite">
-                <div className="ml-cinema-caption__meta">
-                  <span className="ml-tutor-label">Lucid Visual Tutor</span>
-                  <span className="ml-see-micro">{activeCompartment.seeTip}</span>
-                </div>
-                <p className="ml-kinetic-text">
-                  {captionWords.map((word, idx) => (
+              {/* True Continuous Scrubbable Video Timeline with Chapter Markers */}
+              <div
+                ref={scrubberTrackRef}
+                className="ml-scrubber"
+                role="slider"
+                tabIndex={0}
+                aria-label="Video timeline"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(totalDuration)}
+                aria-valuenow={displaySeconds}
+                onPointerDown={handleScrubPointerDown}
+                onPointerMove={handleScrubPointerMove}
+                onPointerUp={handleScrubPointerUp}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') seekToTime(videoTimeRef.current + 5, isPlaying);
+                  if (e.key === 'ArrowLeft') seekToTime(videoTimeRef.current - 5, isPlaying);
+                }}
+              >
+                <div className="ml-scrubber__rail">
+                  <span ref={scrubberFillRef} className="ml-scrubber__fill" />
+                  {VIDEO_CHAPTERS.slice(1).map((ch) => (
                     <span
-                      key={`${activeCompartment.id}-${idx}`}
-                      className={!isAudioSpeaking || idx < litWordCount ? 'lit' : 'dim'}
-                    >
-                      {word}{' '}
-                    </span>
+                      key={ch.id}
+                      className="ml-scrubber__tick"
+                      style={{ left: `${(ch.startTime / totalDuration) * 100}%` }}
+                      title={ch.label}
+                    />
                   ))}
-                </p>
+                  <span ref={scrubberThumbRef} className="ml-scrubber__thumb" />
+                </div>
               </div>
 
-              {/* 5-Segment Video Chapter Scrubber */}
-              <div className="ml-chapter-track" role="tablist" aria-label="Animated lesson stops">
-                {MEMORY_COMPARTMENTS.map((comp, idx) => {
-                  const isActive = idx === stepIdx;
-                  const isDone = idx < stepIdx;
-                  return (
-                    <button
-                      key={comp.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      className={`ml-chapter-seg ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
-                      onClick={() => handleJumpToStep(idx)}
-                    >
-                      <span className="ml-chapter-seg__bar">
-                        <span
-                          ref={(el) => {
-                            progressBarRefs.current[idx] = el;
-                          }}
-                          className="ml-chapter-seg__fill"
-                          style={{ backgroundColor: comp.accent }}
-                        />
-                      </span>
-                      <span className="ml-chapter-seg__label">
-                        <strong>#{comp.id}</strong>{' '}
-                        <span>{idx <= stepIdx ? comp.element : comp.spot}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Video Transport Controls */}
+              {/* Video Transport Row + Chapter Jump Pills */}
               <div className="ml-transport-row">
                 <div className="ml-transport-left">
                   <button
                     type="button"
                     className="ml-play-circle"
                     onClick={handleTogglePlay}
-                    aria-label={isPlaying ? 'Pause lesson' : 'Play lesson'}
+                    aria-label={isPlaying ? 'Pause video' : 'Play video'}
                   >
                     {isPlaying ? (
                       <Pause size={15} fill="currentColor" aria-hidden="true" />
@@ -701,35 +880,43 @@ export const MemoryLessonShowcase: React.FC = () => {
                   <button
                     type="button"
                     className="ml-icon-btn"
-                    onClick={handlePrevStop}
-                    disabled={stepIdx === 0}
-                    aria-label="Previous stop"
+                    onClick={handleReplay}
+                    aria-label="Restart video from beginning"
+                    title="Restart from 0:00"
                   >
-                    <SkipBack size={15} aria-hidden="true" />
+                    <RotateCcw size={14} aria-hidden="true" />
                   </button>
 
-                  <span className="ml-transport-status">
-                    {isPlaying ? 'Auto-playing' : 'Paused'} · {stepIdx + 1} / 5
+                  <span className="ml-timecode" aria-label="Video time">
+                    {formatTime(displaySeconds)} / {formatTime(totalDuration)}
                   </span>
+                </div>
+
+                {/* Quick-Jump Chapter Pills (cleanly jump to any stop on click) */}
+                <div className="ml-chapter-pills" role="tablist" aria-label="Jump to chapter">
+                  {MEMORY_COMPARTMENTS.map((comp, idx) => (
+                    <button
+                      key={comp.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeStopIdx === idx}
+                      className={`ml-chap-chip ${activeStopIdx === idx ? 'active' : ''}`}
+                      onClick={() => handleJumpToCompartment(idx)}
+                    >
+                      <span>#{comp.id} {comp.spot}</span>
+                    </button>
+                  ))}
                 </div>
 
                 <div className="ml-transport-right">
                   <button
                     type="button"
-                    id="lesson-next-step-btn"
+                    id="skip-to-recall-btn"
                     className="ml-btn-primary compact"
-                    onClick={handleNextStop}
+                    onClick={enterBackwardsRecall}
                   >
-                    <span>
-                      {stepIdx < MEMORY_COMPARTMENTS.length - 1
-                        ? `Next: ${MEMORY_COMPARTMENTS[stepIdx + 1].spot}`
-                        : 'Test My Memory Backwards'}
-                    </span>
-                    {stepIdx < MEMORY_COMPARTMENTS.length - 1 ? (
-                      <SkipForward size={14} aria-hidden="true" />
-                    ) : (
-                      <ArrowRight size={15} aria-hidden="true" />
-                    )}
+                    <span>Test My Memory Backwards</span>
+                    <ArrowRight size={14} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -752,8 +939,8 @@ export const MemoryLessonShowcase: React.FC = () => {
                     Backwards Memory Test · {recallPos + 1} of 5
                   </span>
                   <h4 className="ml-recall-question">
-                    Look at compartment #{activeCompartment.id}:{' '}
-                    <span>{activeCompartment.spot}</span>. Which element did you park there?
+                    Look at compartment #{recallTarget.id}: <span>{recallTarget.spot}</span>. Which
+                    element did you park there?
                   </h4>
                 </div>
 
@@ -771,15 +958,15 @@ export const MemoryLessonShowcase: React.FC = () => {
 
               {showHint && (
                 <div className="ml-hint-box">
-                  Picture the <strong>{activeCompartment.cueTitle.toLowerCase()}</strong> —{' '}
-                  {activeCompartment.seeTip.toLowerCase()}.
+                  Picture the <strong>{recallTarget.cueTitle.toLowerCase()}</strong> —{' '}
+                  {recallTarget.seeTip.toLowerCase()}.
                 </div>
               )}
 
               <div className="ml-choice-grid">
-                {activeCompartment.recallChoices.map((choice) => {
+                {recallTarget.recallChoices.map((choice) => {
                   const isPicked = selectedChoice === choice;
-                  const isRight = choice === activeCompartment.element;
+                  const isRight = choice === recallTarget.element;
                   let cls = 'ml-choice-btn';
                   if (selectedChoice !== null) {
                     if (isRight) cls += ' correct';
@@ -808,17 +995,16 @@ export const MemoryLessonShowcase: React.FC = () => {
                   className="ml-recall-feedback-row"
                 >
                   <p>
-                    {selectedChoice === activeCompartment.element ? (
+                    {selectedChoice === recallTarget.element ? (
                       <>
-                        <strong>Locked in!</strong> {activeCompartment.cueTitle} on the{' '}
-                        {activeCompartment.spot.toLowerCase()} →{' '}
-                        <strong>{activeCompartment.element}</strong>.
+                        <strong>Locked in!</strong> {recallTarget.cueTitle} on the{' '}
+                        {recallTarget.spot.toLowerCase()} → <strong>{recallTarget.element}</strong>.
                       </>
                     ) : (
                       <>
-                        Almost — picture the <strong>{activeCompartment.cueTitle}</strong> on the{' '}
-                        {activeCompartment.spot.toLowerCase()} for{' '}
-                        <strong>{activeCompartment.element}</strong>.
+                        Almost — picture the <strong>{recallTarget.cueTitle}</strong> on the{' '}
+                        {recallTarget.spot.toLowerCase()} for{' '}
+                        <strong>{recallTarget.element}</strong>.
                       </>
                     )}
                   </p>
@@ -891,7 +1077,7 @@ export const MemoryLessonShowcase: React.FC = () => {
                 </button>
                 <button type="button" className="ml-btn-ghost" onClick={handleReplay}>
                   <RotateCcw size={14} aria-hidden="true" />
-                  <span>Replay 60-Second Lesson</span>
+                  <span>Watch Video Again</span>
                 </button>
               </div>
             </motion.div>
